@@ -1,0 +1,119 @@
+.pp-script-name {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-3);
+  font-size: var(--font-size-xs);
+}
+.pp-script-editor {
+  display: flex;
+  flex: 3 1 0;
+  min-height: 80px;
+  overflow: hidden;
+  background: var(--bg);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-sm);
+  line-height: 18px;
+}
+.pp-script-gutter {
+  flex: none;
+  min-width: 36px;
+  padding: 6px 8px 6px 6px;
+  overflow: hidden;
+  border-right: 1px solid var(--border);
+  background: var(--bg-sunken);
+  color: var(--text-3);
+  text-align: right;
+  white-space: pre;
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+.pp-script-code {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 6px 10px;
+  border: none;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  line-height: inherit;
+  tab-size: 2;
+  white-space: pre;
+  overflow: auto;
+}
+.pp-script-outhead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  height: 30px;
+  padding: 0 6px 0 8px;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-sunken);
+  font-size: var(--font-size-xs);
+}
+.pp-script-stats {
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pp-script-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: pp-macro-pulse 1s ease-in-out infinite;
+}
+@keyframes pp-macro-pulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+.pp-script-out {
+  flex: 2 1 0;
+  min-height: 60px;
+  overflow: auto;
+  padding: 4px 0;
+  background: var(--bg);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  line-height: 17px;
+}
+.pp-script-line {
+  padding: 0 10px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--text);
+}
+.pp-script-line.is-debug {
+  color: var(--text-3);
+}
+.pp-script-line.is-warn {
+  color: var(--warning);
+  background: var(--warning-bg);
+}
+.pp-script-line.is-error {
+  color: var(--danger);
+  background: var(--danger-bg);
+}
+.pp-script-line.is-system {
+  color: var(--text-3);
+  font-style: italic;
+}
+.pp-script-hint {
+  padding: 8px 10px;
+  color: var(--text-3);
+  font-family: var(--font-ui);
+}
+.pp-script-code:focus,
+.pp-script-code:focus-visible {
+  box-shadow: none;
+  outline: none;
+}

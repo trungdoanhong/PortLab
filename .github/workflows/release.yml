@@ -1,0 +1,248 @@
+# Builds installers for macOS (universal), Windows x64 and Linux x64 when a
+# tag like v1.2.3 is pushed, and attaches them to a DRAFT GitHub release.
+# Review the draft, then press "Publish release". See docs/release.md.
+#
+# Every signing secret is optional. Without them the build still succeeds:
+#   - macOS:   ad-hoc signed, not notarized (users see a Gatekeeper warning)
+#   - Windows: unsigned (SmartScreen warning)
+#   - Updater: no .sig files and no latest.json (in-app updates disabled)
+
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  create-release:
+    name: Create draft release
+    runs-on: ubuntu-latest
+    outputs:
+      release_id: ${{ steps.release.outputs.release_id }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check that the tag matches the app version
+        run: node scripts/bump-version.mjs --check "${GITHUB_REF_NAME#v}"
+
+      - name: Create (or reuse) the draft release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          version="${tag#v}"
+
+          # Release notes = the matching CHANGELOG.md section.
+          notes="$(awk -v v="$version" '
+            $0 ~ "^## \\[" v "\\]" { found = 1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' CHANGELOG.md || true)"
+          if [ -z "$notes" ]; then
+            notes="See CHANGELOG.md for details."
+          fi
+          notes="${notes}
+
+          ---
+          **Download:** macOS \`.dmg\` (Apple Silicon + Intel), Windows \`-setup.exe\` or \`.msi\`, Linux \`.AppImage\` / \`.deb\` / \`.rpm\`.
+          Installation notes: https://github.com/${GITHUB_REPOSITORY}#readme"
+
+          prerelease=false
+          case "$version" in *-*) prerelease=true ;; esac
+
+          existing="$(gh api "repos/${GITHUB_REPOSITORY}/releases" --paginate \
+            --jq ".[] | select(.tag_name == \"${tag}\") | .id")"
+          existing="${existing%%$'\n'*}"
+          if [ -n "$existing" ]; then
+            echo "Reusing release $existing for $tag"
+            id="$existing"
+          else
+            id="$(gh api "repos/${GITHUB_REPOSITORY}/releases" \
+              -f tag_name="$tag" \
+              -f name="PortLab $tag" \
+              -f body="$notes" \
+              -F draft=true \
+              -F prerelease="$prerelease" \
+              --jq .id)"
+            echo "Created draft release $id for $tag"
+          fi
+          echo "release_id=$id" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build (${{ matrix.name }})
+    needs: create-release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS universal
+            platform: macos-latest
+            rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
+            args: --target universal-apple-darwin
+          - name: Windows x64
+            platform: windows-latest
+            rust_targets: ""
+            args: ""
+          - name: Linux x64
+            platform: ubuntu-22.04
+            rust_targets: ""
+            args: ""
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config file libssl-dev libxdo-dev \
+            libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev \
+            patchelf libudev-dev
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_targets }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release-${{ matrix.platform }}
+
+      - name: npm ci
+        run: npm ci
+
+      # Windows code signing (optional): import the .pfx and report its thumbprint.
+      - name: Import Windows certificate
+        id: wincert
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          if ([string]::IsNullOrEmpty($env:WINDOWS_CERTIFICATE)) {
+            Write-Output "::notice::WINDOWS_CERTIFICATE not set - the Windows installer will be unsigned."
+            exit 0
+          }
+          $pfx = Join-Path $env:RUNNER_TEMP "portlab-signing.pfx"
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+          if ([string]::IsNullOrEmpty($env:WINDOWS_CERTIFICATE_PASSWORD)) {
+            $pw = New-Object System.Security.SecureString
+          } else {
+            $pw = ConvertTo-SecureString -String $env:WINDOWS_CERTIFICATE_PASSWORD -Force -AsPlainText
+          }
+          $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $pw
+          Remove-Item $pfx
+          "thumbprint=$($cert.Thumbprint)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      # Export only the secrets that exist (an empty APPLE_CERTIFICATE would make
+      # the bundler try to import an empty certificate) and build a config
+      # override for the optional features.
+      - name: Prepare optional signing
+        id: signing
+        shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          WIN_THUMB: ${{ steps.wincert.outputs.thumbprint }}
+        run: |
+          set -euo pipefail
+          export_env() {
+            local delim="EOF_${RANDOM}${RANDOM}_$(date +%s)"
+            { echo "$1<<$delim"; echo "$2"; echo "$delim"; } >> "$GITHUB_ENV"
+          }
+
+          UPDATER=""
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            export_env TAURI_SIGNING_PRIVATE_KEY "$TAURI_SIGNING_PRIVATE_KEY"
+            export_env TAURI_SIGNING_PRIVATE_KEY_PASSWORD "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD"
+            UPDATER=1
+            echo "Updater artifacts: enabled"
+          else
+            echo "::notice::TAURI_SIGNING_PRIVATE_KEY not set - no updater artifacts / latest.json."
+          fi
+
+          ADHOC=""
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            if [ -n "$APPLE_CERTIFICATE" ] && [ -n "$APPLE_SIGNING_IDENTITY" ]; then
+              export_env APPLE_CERTIFICATE "$APPLE_CERTIFICATE"
+              export_env APPLE_CERTIFICATE_PASSWORD "$APPLE_CERTIFICATE_PASSWORD"
+              export_env APPLE_SIGNING_IDENTITY "$APPLE_SIGNING_IDENTITY"
+              echo "macOS code signing: enabled"
+              if [ -n "$APPLE_ID" ] && [ -n "$APPLE_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; then
+                export_env APPLE_ID "$APPLE_ID"
+                export_env APPLE_PASSWORD "$APPLE_PASSWORD"
+                export_env APPLE_TEAM_ID "$APPLE_TEAM_ID"
+                echo "macOS notarization: enabled"
+              else
+                echo "::warning::APPLE_ID / APPLE_PASSWORD / APPLE_TEAM_ID missing - signed but NOT notarized."
+              fi
+            else
+              ADHOC=1
+              echo "::notice::Apple certificate not set - ad-hoc signing, not notarized."
+            fi
+          fi
+
+          out="${RUNNER_TEMP//\\//}/tauri-release-overrides.json"
+          written="$(UPDATER="$UPDATER" ADHOC="$ADHOC" OUT="$out" node -e '
+            const c = {};
+            const set = (path, v) => {
+              const keys = path.split(".");
+              let o = c;
+              for (const k of keys.slice(0, -1)) o = o[k] ??= {};
+              o[keys.at(-1)] = v;
+            };
+            const e = process.env;
+            if (e.UPDATER) set("bundle.createUpdaterArtifacts", true);
+            if (e.ADHOC) set("bundle.macOS.signingIdentity", "-");
+            if (e.WIN_THUMB) {
+              set("bundle.windows.certificateThumbprint", e.WIN_THUMB.trim());
+              set("bundle.windows.digestAlgorithm", "sha256");
+              set("bundle.windows.timestampUrl", "http://timestamp.digicert.com");
+            }
+            if (Object.keys(c).length) {
+              require("fs").writeFileSync(e.OUT, JSON.stringify(c, null, 2));
+              process.stdout.write("1");
+            }
+          ')"
+          if [ "$written" = "1" ]; then
+            echo "Config overrides:"; cat "$out"; echo
+            echo "args=--config $out" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build and upload
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          releaseId: ${{ needs.create-release.outputs.release_id }}
+          args: ${{ matrix.args }} ${{ steps.signing.outputs.args }}
+          includeUpdaterJson: true
+          updaterJsonPreferNsis: true

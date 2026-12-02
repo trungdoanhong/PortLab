@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "name": "IoT TCP server",
+  "description": "Listens on port 5000 for IoT devices, splits lines on \\n, auto-replies PING → PONG.",
+  "sessions": [
+    {
+      "config": {
+        "name": "TCP :5000",
+        "transport": {
+          "type": "tcpServer",
+          "bind": "0.0.0.0",
+          "port": 5000,
+          "maxClients": 64
+        },
+        "framing": {
+          "mode": "delimiter",
+          "delimiter": [10],
+          "include": true,
+          "timeoutMs": 1000
+        }
+      },
+      "view": { "mode": "ascii", "timestamps": "absolute", "ansiColors": true },
+      "autoConnect": false
+    }
+  ],
+  "macros": [
+    { "id": "ping", "label": "Send PING", "key": "F1", "payload": { "data": "PING", "format": "ascii", "lineEnding": "lf" } },
+    { "id": "status", "label": "Ask status (JSON)", "key": "F2", "payload": { "data": "{\"cmd\":\"status\"}", "format": "ascii", "lineEnding": "lf" } },
+    { "id": "reboot", "label": "Request reboot", "key": "F3", "payload": { "data": "{\"cmd\":\"reboot\"}", "format": "ascii", "lineEnding": "lf" } }
+  ],
+  "highlights": [
+    { "id": "error", "pattern": "(?i)error|fail", "kind": "regex", "color": "danger", "enabled": true },
+    { "id": "warn", "pattern": "(?i)warn", "kind": "regex", "color": "warning", "enabled": true },
+    { "id": "ok", "pattern": "(?i)\\bok\\b|success", "kind": "regex", "color": "success", "enabled": true },
+    { "id": "ping", "pattern": "^(PING|PONG)\\s*$", "kind": "regex", "color": "teal", "enabled": true }
+  ],
+  "autoResponses": [
+    {
+      "id": "ping-pong",
+      "enabled": true,
+      "name": "PING → PONG",
+      "pattern": "^PING\\s*$",
+      "kind": "regex",
+      "response": { "data": "PONG", "format": "ascii", "lineEnding": "lf" },
+      "delayMs": 0,
+      "useCaptures": false
+    }
+  ],
+  "decoders": [],
+  "layout": { "panels": ["signals", "autorespond"] }
+}

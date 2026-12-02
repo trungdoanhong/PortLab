@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "name": "AT modem",
+  "description": "Send AT commands over serial at 115200 (ESP-AT, SIM800, 4G…). Highlights OK/ERROR.",
+  "sessions": [
+    {
+      "config": {
+        "name": "AT modem",
+        "transport": {
+          "type": "serial",
+          "port": "",
+          "baud": 115200,
+          "dataBits": 8,
+          "parity": "none",
+          "stopBits": 1,
+          "flow": "none"
+        },
+        "framing": {
+          "mode": "delimiter",
+          "delimiter": [13, 10],
+          "include": true,
+          "timeoutMs": 200
+        }
+      },
+      "view": { "mode": "ascii", "timestamps": "absolute", "ansiColors": true },
+      "autoConnect": false
+    }
+  ],
+  "macros": [
+    { "id": "at", "label": "Test (AT)", "key": "F1", "payload": { "data": "AT", "format": "ascii", "lineEnding": "crlf" } },
+    { "id": "ati", "label": "Info (ATI)", "key": "F2", "payload": { "data": "ATI", "format": "ascii", "lineEnding": "crlf" } },
+    { "id": "at-gmr", "label": "Version (AT+GMR)", "key": "F3", "payload": { "data": "AT+GMR", "format": "ascii", "lineEnding": "crlf" } },
+    { "id": "at-csq", "label": "Signal quality (AT+CSQ)", "key": "F4", "payload": { "data": "AT+CSQ", "format": "ascii", "lineEnding": "crlf" } },
+    { "id": "at-creg", "label": "Network registration (AT+CREG?)", "key": "F5", "payload": { "data": "AT+CREG?", "format": "ascii", "lineEnding": "crlf" } },
+    { "id": "at-cpin", "label": "SIM status (AT+CPIN?)", "key": "F6", "payload": { "data": "AT+CPIN?", "format": "ascii", "lineEnding": "crlf" } },
+    { "id": "at-cwlap", "label": "Scan Wi-Fi (AT+CWLAP)", "key": "F7", "payload": { "data": "AT+CWLAP", "format": "ascii", "lineEnding": "crlf" } },
+    { "id": "ate0", "label": "Echo off (ATE0)", "key": "F8", "payload": { "data": "ATE0", "format": "ascii", "lineEnding": "crlf" } },
+    { "id": "at-rst", "label": "Restart (AT+RST)", "key": "F12", "payload": { "data": "AT+RST", "format": "ascii", "lineEnding": "crlf" } }
+  ],
+  "highlights": [
+    { "id": "ok", "pattern": "^OK\\b", "kind": "regex", "color": "success", "enabled": true },
+    { "id": "error", "pattern": "ERROR|FAIL", "kind": "regex", "color": "danger", "enabled": true },
+    { "id": "busy", "pattern": "busy|NO CARRIER|NO DIALTONE", "kind": "regex", "color": "warning", "enabled": true },
+    { "id": "urc", "pattern": "^\\+[A-Z]+:", "kind": "regex", "color": "accent", "enabled": true },
+    { "id": "ready", "pattern": "ready|WIFI CONNECTED|WIFI GOT IP|SMS Ready", "kind": "regex", "color": "teal", "enabled": true }
+  ],
+  "autoResponses": [],
+  "decoders": [],
+  "layout": { "panels": ["macro", "signals"] }
+}

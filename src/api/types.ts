@@ -1,0 +1,399 @@
+// Mirror of crates/portlab-core/src/types.rs — change both together.
+// Byte payloads (`Frame.data`) travel as base64 strings; use `b64ToBytes`.
+
+export type SessionId = number;
+export type JobId = number;
+export type RunId = number;
+/** Microseconds since UNIX epoch. */
+export type Timestamp = number;
+
+export type Direction = "tx" | "rx";
+
+export interface Frame {
+  session: SessionId;
+  seq: number;
+  ts: Timestamp;
+  dir: Direction;
+  /** base64 */
+  data: string;
+  peer?: string;
+}
+
+export type Parity = "none" | "odd" | "even";
+export type FlowControl = "none" | "software" | "hardware";
+
+export interface SerialConfig {
+  port: string;
+  baud: number;
+  dataBits?: number;
+  parity?: Parity;
+  stopBits?: number;
+  flow?: FlowControl;
+  dtr?: boolean | null;
+  rts?: boolean | null;
+}
+export interface TcpClientConfig {
+  host: string;
+  port: number;
+  autoReconnect?: boolean;
+  reconnectIntervalMs?: number;
+  connectTimeoutMs?: number;
+}
+export interface TcpServerConfig {
+  bind: string;
+  port: number;
+  maxClients?: number;
+}
+export interface UdpConfig {
+  bind: string;
+  localPort: number;
+  remoteHost?: string | null;
+  remotePort?: number | null;
+  broadcast?: boolean;
+}
+
+export type TransportConfig =
+  | ({ type: "serial" } & SerialConfig)
+  | ({ type: "tcpClient" } & TcpClientConfig)
+  | ({ type: "tcpServer" } & TcpServerConfig)
+  | ({ type: "udp" } & UdpConfig);
+
+export type TransportType = TransportConfig["type"];
+
+export type Framing =
+  | { mode: "none" }
+  | { mode: "timeout"; ms: number }
+  | { mode: "delimiter"; delimiter: number[]; include?: boolean; timeoutMs?: number | null }
+  | { mode: "length"; len: number; timeoutMs?: number | null };
+
+export interface SessionConfig {
+  name?: string | null;
+  transport: TransportConfig;
+  framing?: Framing;
+}
+
+export type SessionState = "connecting" | "connected" | "reconnecting" | "closed" | "error";
+
+export interface Stats {
+  txBytes: number;
+  rxBytes: number;
+  txFrames: number;
+  rxFrames: number;
+  errors: number;
+  txRate: number;
+  rxRate: number;
+}
+
+export interface ModemSignals {
+  cts: boolean;
+  dsr: boolean;
+  cd: boolean;
+  ri: boolean;
+}
+
+export interface SessionInfo {
+  id: SessionId;
+  name: string;
+  config: SessionConfig;
+  state: SessionState;
+  stats: Stats;
+  peers: string[];
+}
+
+export type DataFormat = "ascii" | "hex" | "escaped";
+export type Checksum = "none" | "crc16Modbus" | "crc16Ccitt" | "crc32" | "xor8" | "sum8" | "lrc";
+export type LineEnding = "none" | "cr" | "lf" | "crlf";
+export type Target = { kind: "all" } | { kind: "peer"; addr: string };
+
+export interface Payload {
+  data: string;
+  format?: DataFormat;
+  checksum?: Checksum;
+  lineEnding?: LineEnding;
+}
+
+export interface SendRequest {
+  session: SessionId;
+  payload: Payload;
+  target?: Target;
+}
+export interface RepeatRequest {
+  send: SendRequest;
+  intervalMs: number;
+  count?: number | null;
+}
+export interface SendFileRequest {
+  session: SessionId;
+  path: string;
+  chunkSize?: number;
+  delayMs?: number;
+  target?: Target;
+}
+
+export type MatchKind = "text" | "regex" | "hex";
+
+export interface LogFilter {
+  pattern: string;
+  kind?: MatchKind;
+  dir?: Direction | null;
+  caseSensitive?: boolean;
+}
+export interface LogQuery {
+  session: SessionId;
+  afterSeq?: number | null;
+  beforeSeq?: number | null;
+  limit: number;
+  filter?: LogFilter | null;
+}
+export type LogFormat = "txt" | "csv" | "bin";
+
+export type PortKind = "usb" | "pci" | "bluetooth" | "virtual" | "unknown";
+export interface PortInfo {
+  name: string;
+  kind: PortKind;
+  vid?: number | null;
+  pid?: number | null;
+  serialNumber?: string | null;
+  manufacturer?: string | null;
+  product?: string | null;
+  friendlyName: string;
+  chip?: string | null;
+}
+
+export interface BaudDetectRequest {
+  port: string;
+  candidates?: number[] | null;
+  probe?: Payload | null;
+  listenMs?: number | null;
+}
+export interface BaudScore {
+  baud: number;
+  score: number;
+  bytes: number;
+}
+export interface BaudDetectResult {
+  baud: number | null;
+  confidence: number;
+  scores: BaudScore[];
+}
+
+export interface DeviceKey {
+  vid: number | null;
+  pid: number | null;
+  serialNumber: string | null;
+  port: string | null;
+}
+
+export type ViewMode = "ascii" | "hex" | "both";
+export type TimestampMode = "absolute" | "delta" | "off";
+export interface ViewSettings {
+  mode?: ViewMode;
+  timestamps?: TimestampMode;
+  ansiColors?: boolean;
+  showTx?: boolean | null;
+}
+
+export interface DeviceProfile {
+  key: DeviceKey;
+  serial: SerialConfig;
+  framing: Framing;
+  view?: ViewSettings;
+  lastUsed: Timestamp;
+}
+
+export interface Macro {
+  id: string;
+  label: string;
+  key?: string | null;
+  payload: Payload;
+  repeatMs?: number | null;
+}
+
+export type HighlightColor = "danger" | "warning" | "success" | "accent" | "purple" | "pink" | "teal";
+export interface HighlightRule {
+  id: string;
+  pattern: string;
+  kind?: MatchKind;
+  color: HighlightColor;
+  enabled?: boolean;
+}
+
+export interface AutoResponseRule {
+  id: string;
+  enabled?: boolean;
+  name: string;
+  session?: SessionId | null;
+  pattern: string;
+  kind?: MatchKind;
+  response: Payload;
+  delayMs?: number;
+  useCaptures?: boolean;
+}
+
+export interface BridgeConfig {
+  a: SessionId;
+  b: SessionId;
+  bidirectional?: boolean;
+}
+export interface BridgeInfo {
+  id: JobId;
+  config: BridgeConfig;
+  bytesAToB: number;
+  bytesBToA: number;
+}
+
+export interface WorkspaceSession {
+  config: SessionConfig;
+  device?: DeviceKey | null;
+  view?: ViewSettings;
+  autoConnect?: boolean;
+}
+
+export const WORKSPACE_SCHEMA = 1;
+
+export interface Workspace {
+  schema: number;
+  name: string;
+  description?: string | null;
+  sessions: WorkspaceSession[];
+  macros: Macro[];
+  highlights: HighlightRule[];
+  autoResponses: AutoResponseRule[];
+  decoders: string[];
+  /** Opaque dockview layout JSON (or null). */
+  layout: unknown;
+}
+
+export interface TemplateInfo {
+  id: string;
+  name: string;
+  description: string;
+  source: string;
+  workspace: Workspace;
+}
+
+export type Theme = "system" | "light" | "dark";
+export type Language = "vi" | "en";
+
+export interface AppSettings {
+  theme: Theme;
+  language: Language;
+  maxLogFrames: number;
+  defaultFraming: Framing;
+  defaultView: ViewSettings;
+  checkUpdates: boolean;
+  fontSize: number;
+  lastWorkspace?: string | null;
+}
+
+export interface DecoderInfo {
+  id: string;
+  name: string;
+  description: string;
+  source: string;
+}
+export interface DecodedField {
+  name: string;
+  value: string;
+  start: number;
+  end: number;
+  ok?: boolean;
+}
+export interface Decoded {
+  decoder: string;
+  summary: string;
+  valid: boolean;
+  fields: DecodedField[];
+}
+
+export type LogLevel = "debug" | "info" | "warn" | "error";
+
+export interface ScriptRequest {
+  code: string;
+  session?: SessionId | null;
+  name?: string | null;
+  timeoutMs?: number | null;
+}
+export interface ScriptResult {
+  runId: RunId;
+  ok: boolean;
+  passed: number;
+  failed: number;
+  durationMs: number;
+  error?: string | null;
+}
+
+export interface PluginInfo {
+  id: string;
+  name: string;
+  version: string;
+  description?: string | null;
+  path: string;
+  decoders: string[];
+  templates: string[];
+  scripts: string[];
+  error?: string | null;
+}
+
+export type ErrorCode =
+  | "portBusy"
+  | "permissionDenied"
+  | "notFound"
+  | "disconnected"
+  | "connectionRefused"
+  | "timeout"
+  | "addressInUse"
+  | "hostUnreachable"
+  | "invalidConfig"
+  | "invalidInput"
+  | "io"
+  | "script"
+  | "other";
+
+/** Shape of every rejected command promise. */
+export interface CoreError {
+  code: ErrorCode;
+  message: string;
+}
+
+export type CoreEvent =
+  | ({ kind: "frame" } & Frame)
+  | { kind: "state"; session: SessionId; state: SessionState; message?: string | null }
+  | { kind: "error"; session?: SessionId | null; code: ErrorCode; message: string }
+  | { kind: "peerConnected"; session: SessionId; peer: string }
+  | { kind: "peerDisconnected"; session: SessionId; peer: string }
+  | { kind: "signals"; session: SessionId; signals: ModemSignals }
+  | { kind: "stats"; session: SessionId; stats: Stats }
+  | { kind: "portAdded"; port: PortInfo }
+  | { kind: "portRemoved"; name: string }
+  | { kind: "repeatDone"; job: JobId }
+  | { kind: "ruleFired"; ruleId: string; session: SessionId }
+  | { kind: "scriptLog"; runId: RunId; level: LogLevel; message: string }
+  | { kind: "scriptDone"; result: ScriptResult }
+  | { kind: "bridgeStopped"; id: JobId; reason: string };
+
+export interface AppInfo {
+  version: string;
+  dataDir: string;
+  os: string;
+  arch: string;
+}
+
+// ── helpers ──
+
+export function b64ToBytes(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+export function bytesToB64(bytes: Uint8Array): string {
+  let s = "";
+  for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+  return btoa(s);
+}
+
+export function isCoreError(e: unknown): e is CoreError {
+  return typeof e === "object" && e !== null && "code" in e && "message" in e;
+}

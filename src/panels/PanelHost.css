@@ -1,0 +1,321 @@
+/* PanelHost chrome + dockview theme mapped onto PortLab tokens (light + dark follow
+   automatically because every value is a token). */
+
+.pp-host {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+}
+.pp-host-dock {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.pp-host-dock > * {
+  height: 100%;
+}
+.pp-dock-terminal {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* slim footer */
+.pp-host-foot {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  height: 26px;
+  padding: 0 6px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-sunken);
+  font-size: var(--font-size-xs);
+}
+.pp-host-foot-spacer {
+  flex: 1;
+}
+.pp-host-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px;
+  border: none;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-3);
+  font: inherit;
+  font-size: var(--font-size-xs);
+  cursor: pointer;
+  transition: background var(--dur), color var(--dur);
+}
+.pp-host-add:hover,
+.pp-host-add.is-on {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.pp-host-add:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* panel library popover (opens upward from the footer button) */
+.pp-lib {
+  position: absolute;
+  left: 6px;
+  bottom: calc(100% + 6px);
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  width: min(340px, calc(100vw - 24px));
+  max-height: min(460px, calc(100vh - 120px));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elev);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  animation: pp-pop 120ms ease-out;
+}
+.pp-lib-head {
+  flex: none;
+  padding: 10px 12px 6px;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--text-3);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.pp-lib-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 4px 4px;
+}
+.pp-lib-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 8px;
+  border: none;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pp-lib-item:hover,
+.pp-lib-item:focus-visible {
+  background: var(--bg-hover);
+  outline: none;
+}
+.pp-lib-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius);
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+.pp-lib-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+}
+.pp-lib-name {
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+}
+.pp-lib-desc {
+  font-size: var(--font-size-xs);
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pp-lib-open {
+  display: flex;
+  flex: none;
+  color: var(--success);
+}
+.pp-lib-foot {
+  flex: none;
+  padding: 7px 12px;
+  border-top: 1px solid var(--border);
+  font-size: var(--font-size-xs);
+  color: var(--text-3);
+}
+
+/* tabs */
+.pp-tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  max-width: 200px;
+  font-size: var(--font-size-sm);
+}
+.pp-tab-icon {
+  flex: none;
+  color: var(--text-3);
+}
+.dv-active-tab .pp-tab-icon {
+  color: var(--accent);
+}
+.pp-tab-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pp-tab-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-right: -4px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--dur), background var(--dur);
+}
+.dv-tab:hover .pp-tab-close,
+.dv-active-tab .pp-tab-close,
+.pp-tab-close:focus-visible {
+  opacity: 1;
+}
+.pp-tab-close:hover {
+  background: var(--bg-hover);
+}
+
+/* dockview theme */
+.dockview-theme-portlab {
+  --dv-paneview-active-outline-color: var(--accent);
+  --dv-tabs-and-actions-container-font-size: var(--font-size-sm);
+  --dv-tabs-and-actions-container-height: 30px;
+  --dv-drag-over-background-color: var(--accent-bg);
+  --dv-drag-over-border-color: var(--accent);
+  --dv-drag-over-border: 1px solid var(--accent);
+  --dv-edge-dock-indicator-color: var(--accent);
+  --dv-edge-drop-strip-size: 8px;
+  --dv-tabs-container-scrollbar-color: var(--border-strong);
+  --dv-icon-hover-background-color: var(--bg-hover);
+  --dv-floating-box-shadow: var(--shadow);
+  --dv-floating-border: 1px solid var(--border);
+  --dv-overlay-z-index: 90;
+  --dv-tab-font-size: inherit;
+  --dv-border-radius: 0px;
+  --dv-tab-margin: 0;
+  --dv-tab-margin-block: 0px;
+  --dv-tab-margin-inline: 0px;
+  --dv-sash-color: transparent;
+  --dv-active-sash-color: var(--accent);
+  --dv-active-sash-transition-duration: 0.1s;
+  --dv-active-sash-transition-delay: 0.35s;
+  --dv-spacing-padding: 0px;
+  --dv-tab-border-radius: 0px;
+  --dv-sash-border-radius: 0px;
+  --dv-dropdown-border-radius: var(--radius);
+  --dv-tab-close-icon-size: inherit;
+  --dv-floating-group-border: none;
+  --dv-floating-group-dragging-opacity: 0.5;
+  --dv-floating-titlebar-height: 22px;
+  --dv-floating-titlebar-background-color: var(--bg-sunken);
+  --dv-floating-titlebar-border-bottom: 1px solid var(--border);
+  --dv-tab-group-color-grey: var(--text-3);
+  --dv-tab-group-color-blue: var(--accent);
+  --dv-tab-group-color-red: var(--danger);
+  --dv-tab-group-color-yellow: var(--warning);
+  --dv-tab-group-color-green: var(--success);
+  --dv-tab-group-color-pink: var(--pink);
+  --dv-tab-group-color-purple: var(--purple);
+  --dv-tab-group-color-cyan: var(--teal);
+  --dv-tab-group-color-orange: var(--warning);
+  --dv-tab-group-chip-padding: 2px 6px;
+  --dv-tab-group-chip-border-radius: var(--radius);
+  --dv-tab-group-chip-font-size: var(--font-size-xs);
+  --dv-tab-group-line-height: 2px;
+  --dv-tab-group-line-opacity: 0.6;
+
+  --dv-group-view-background-color: var(--bg);
+  --dv-tabs-and-actions-container-background-color: var(--bg-sunken);
+  --dv-activegroup-visiblepanel-tab-background-color: var(--bg);
+  --dv-activegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-inactivegroup-visiblepanel-tab-background-color: var(--bg);
+  --dv-inactivegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-tab-divider-color: var(--border);
+  --dv-activegroup-visiblepanel-tab-color: var(--text);
+  --dv-activegroup-hiddenpanel-tab-color: var(--text-2);
+  --dv-inactivegroup-visiblepanel-tab-color: var(--text-2);
+  --dv-inactivegroup-hiddenpanel-tab-color: var(--text-3);
+  --dv-separator-border: var(--border);
+  --dv-paneview-header-border-color: var(--border);
+  --dv-scrollbar-background-color: var(--border-strong);
+  --dv-dnd-compass-color: var(--accent);
+  --dv-dnd-compass-cell-color: var(--accent-bg);
+  --dv-dnd-compass-edge-cell-color: var(--accent-bg);
+  --dv-dnd-compass-active-cell-color: var(--accent-bg);
+
+  font-family: var(--font-ui);
+  color: var(--text);
+}
+
+.dockview-theme-portlab .dv-tabs-and-actions-container {
+  border-bottom: 1px solid var(--border);
+  box-sizing: border-box;
+}
+.dockview-theme-portlab .dv-tab {
+  padding: 0 10px;
+  border-right: 1px solid var(--border);
+  transition: color var(--dur), background var(--dur);
+}
+.dockview-theme-portlab .dv-tab.dv-inactive-tab:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+/* active tab: a thin accent line on top, like native IDE tabs */
+.dockview-theme-portlab .dv-groupview.dv-active-group > .dv-tabs-and-actions-container .dv-tab.dv-active-tab::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2px;
+  background: var(--accent);
+}
+/* split separators */
+.dockview-theme-portlab .dv-split-view-container > .dv-sash-container > .dv-sash {
+  transition: background-color var(--dur);
+}
+.dockview-theme-portlab .dv-tabs-overflow-dropdown-default,
+.dockview-theme-portlab .dv-tabs-overflow-container {
+  background: var(--bg-elev);
+  color: var(--text);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+}
+.dockview-theme-portlab .dv-watermark,
+.dockview-theme-portlab .dv-groupview {
+  background: var(--bg);
+}

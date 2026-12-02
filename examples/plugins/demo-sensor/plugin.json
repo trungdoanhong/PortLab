@@ -1,0 +1,9 @@
+{
+  "id": "demo-sensor",
+  "name": "Demo sensor",
+  "version": "1.0.0",
+  "description": "Ví dụ plugin: cảm biến nhiệt độ/độ ẩm nhị phân (AA 55 … CRC16). Example plugin for a binary temperature/humidity sensor.",
+  "decoders": ["decoders/demo-sensor.json"],
+  "templates": ["templates/demo-sensor-bench.json"],
+  "scripts": ["scripts/selftest.js"]
+}

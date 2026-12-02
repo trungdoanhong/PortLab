@@ -1,0 +1,183 @@
+/* ── tab bar ── */
+.tabbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: var(--h-tabbar);
+  padding: 0 var(--gap-sm) 0 4px;
+  border-bottom: 0.5px solid var(--border);
+  background: var(--bg-sunken);
+}
+.tabbar-tabs {
+  display: flex;
+  align-items: flex-end;
+  align-self: stretch;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.tabbar-tabs::-webkit-scrollbar { display: none; }
+.tabbar-spacer { flex: 1; }
+
+.tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 0 1 auto;
+  min-width: 96px;
+  max-width: 220px;
+  height: calc(var(--h-tabbar) - 6px);
+  border: 0.5px solid transparent;
+  border-bottom: none;
+  border-radius: var(--radius) var(--radius) 0 0;
+  color: var(--text-2);
+}
+.tab:hover { background: var(--bg-hover); }
+.tab.is-active {
+  background: var(--bg);
+  border-color: var(--border);
+  color: var(--text);
+}
+.tab.is-active::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 1px;
+  background: var(--bg);
+}
+.tab-main {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 4px 0 10px;
+  border: none;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+.tab.is-new .tab-main { cursor: default; color: var(--text-2); }
+.tab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab-unread {
+  flex: none;
+  min-width: 18px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+}
+.tab-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-right: 6px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-3);
+  opacity: 0;
+  cursor: pointer;
+}
+.tab:hover .tab-close, .tab.is-active .tab-close, .tab-close:focus-visible { opacity: 1; }
+.tab-close:hover { background: var(--bg-selected); color: var(--text); }
+
+/* ── session ── */
+.sess { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
+.sess[hidden] { display: none; }
+.sess-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--gap-md);
+  height: var(--h-header);
+  padding: 0 var(--gap-sm) 0 var(--gap-md);
+  border-bottom: 0.5px solid var(--border);
+  background: var(--bg);
+}
+.sess-state { display: flex; align-items: center; gap: var(--gap-sm); flex: 1; min-width: 0; overflow: hidden; }
+.sess-state-text { flex: none; font-weight: 600; white-space: nowrap; }
+.sess-meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); font-size: var(--font-size-sm); }
+.sess-rate { flex: none; color: var(--text-3); font-size: var(--font-size-xs); white-space: nowrap; }
+.sess-rec {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 5px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 10px;
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}
+.sess-rec-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--danger); animation: pl-pulse 1.4s ease-in-out infinite; }
+.sess-peers-chip {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border: 0.5px solid var(--border-strong);
+  border-radius: 11px;
+  background: var(--bg);
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--font-size-xs);
+  cursor: pointer;
+}
+.sess-peers-chip:hover { color: var(--text); background: var(--bg-hover); }
+.sess-tools { display: flex; align-items: center; gap: 2px; flex: none; }
+.sess-tools .pl-seg { margin-right: 4px; }
+.sess-conn-btn { margin-left: 6px; }
+.sess-banners { flex: none; display: flex; flex-direction: column; gap: 6px; padding: var(--gap-sm) var(--gap-md); border-bottom: 0.5px solid var(--border); }
+.sess-body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.sess-body > * { flex: 1; min-height: 0; }
+
+@keyframes pl-pulse { 50% { opacity: 0.45; } }
+
+@media (max-width: 760px) {
+  .sess-meta, .sess-rate { display: none; }
+}
+
+/* ── settings popover ── */
+.sess-settings { display: flex; flex-direction: column; gap: var(--gap-md); width: 340px; max-width: 100%; padding: var(--gap-sm); }
+.sess-settings section { display: flex; flex-direction: column; gap: var(--gap-sm); }
+.sess-settings section + section { padding-top: var(--gap-md); border-top: 0.5px solid var(--border); }
+.sess-settings-h { margin: 0; color: var(--text-3); font-size: var(--font-size-xs); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.sess-settings-actions { display: flex; justify-content: flex-end; gap: var(--gap-sm); }
+.sess-settings-empty { margin: 0; color: var(--text-3); font-size: var(--font-size-sm); }
+.sess-settings .pl-form .pl-select, .sess-settings .pl-form .pl-input:not(.pl-num) { width: 100%; }
+.sess-signals { display: flex; align-items: center; flex-wrap: wrap; gap: var(--gap-md); }
+.sess-signal, .sess-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: var(--font-size-sm); cursor: pointer; }
+.sess-leds { display: inline-flex; gap: var(--gap-sm); margin-left: auto; }
+.sess-toggles { display: flex; flex-direction: column; gap: var(--gap-sm); }
+.led { display: inline-flex; align-items: center; gap: 4px; color: var(--text-2); font-family: var(--font-mono); font-size: var(--font-size-xs); }
+.led-dot { width: 8px; height: 8px; border-radius: 50%; border: 0.5px solid var(--border-strong); background: var(--bg-selected); }
+.led-dot.is-on { border-color: var(--success); background: var(--success); box-shadow: 0 0 0 2px var(--success-bg); }
+.sess-peers { margin: 0; padding: 0; list-style: none; font-size: var(--font-size-sm); }
+.sess-peers li { padding: 3px 4px; border-radius: 4px; }
+.sess-peers li:hover { background: var(--bg-hover); }
+.sess-peers-pop { min-width: 200px; padding: 4px; }

@@ -1,0 +1,119 @@
+/* workspace badge (PanelHost footer) */
+.pp-ws-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 220px;
+  height: 20px;
+  padding: 0 7px;
+  border: none;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-3);
+  font: inherit;
+  font-size: var(--font-size-xs);
+  cursor: pointer;
+}
+.pp-ws-badge:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.pp-ws-badge.is-dirty {
+  color: var(--text-2);
+}
+.pp-ws-badge-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pp-ws-badge-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warning);
+}
+
+/* templates gallery */
+.pp-tpl-intro {
+  margin: 0 0 12px;
+  color: var(--text-2);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+}
+.pp-tpl-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 10px;
+}
+.pp-tpl-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 150px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+  transition: border-color var(--dur);
+}
+.pp-tpl-card:hover {
+  border-color: var(--border-strong);
+}
+.pp-tpl-card.is-skeleton {
+  background: var(--bg-sunken);
+  animation: pp-pulse 1.2s ease-in-out infinite;
+}
+@keyframes pp-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+.pp-tpl-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.pp-tpl-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius);
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+.pp-tpl-name {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--font-size);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pp-tpl-desc {
+  flex: 1;
+  font-size: var(--font-size-sm);
+  color: var(--text-2);
+  line-height: 1.45;
+}
+.pp-tpl-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: var(--font-size-xs);
+  color: var(--text-3);
+}
+.pp-tpl-panel {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.pp-tpl-actions {
+  display: flex;
+  justify-content: flex-end;
+}

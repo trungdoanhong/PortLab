@@ -1,0 +1,609 @@
+/* Shared styles for ui-panels (panels, palette, settings, workspace dialogs).
+   Tokens only — see src/styles/tokens.css. Every class is prefixed `pp-`. */
+
+/* ── buttons ── */
+.pp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--dur), border-color var(--dur), color var(--dur);
+}
+.pp-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+}
+.pp-btn:active:not(:disabled) {
+  background: var(--bg-selected);
+}
+.pp-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.pp-btn:focus-visible,
+.pp-icon-btn:focus-visible,
+.pp-seg button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.pp-btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+}
+.pp-btn-primary:hover:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+  filter: brightness(1.08);
+}
+.pp-btn-primary:active:not(:disabled) {
+  background: var(--accent);
+  filter: brightness(0.95);
+}
+.pp-btn-danger {
+  color: var(--danger);
+}
+.pp-btn-danger:hover:not(:disabled) {
+  background: var(--danger-bg);
+  border-color: var(--danger);
+}
+.pp-btn-ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-2);
+}
+.pp-btn-ghost:hover:not(:disabled) {
+  border-color: transparent;
+  color: var(--text);
+}
+.pp-btn-sm {
+  height: 22px;
+  padding: 0 7px;
+  font-size: var(--font-size-xs);
+  gap: 4px;
+}
+.pp-btn-lg {
+  height: var(--h-control);
+  padding: 0 14px;
+  font-size: var(--font-size);
+}
+
+.pp-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  flex: none;
+  transition: background var(--dur), color var(--dur);
+}
+.pp-icon-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.pp-icon-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.pp-icon-btn.is-on {
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+.pp-icon-btn-danger:hover:not(:disabled) {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+/* ── inputs ── */
+.pp-input,
+.pp-textarea,
+.pp-select select {
+  width: 100%;
+  min-width: 0;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  transition: border-color var(--dur), box-shadow var(--dur);
+}
+.pp-textarea {
+  height: auto;
+  padding: 6px 8px;
+  resize: vertical;
+  line-height: 1.45;
+}
+.pp-mono,
+.pp-input.pp-mono,
+.pp-textarea.pp-mono {
+  font-family: var(--font-mono);
+}
+.pp-input::placeholder,
+.pp-textarea::placeholder {
+  color: var(--text-3);
+}
+.pp-input:focus,
+.pp-textarea:focus,
+.pp-select select:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-bg);
+}
+.pp-input.is-invalid,
+.pp-textarea.is-invalid {
+  border-color: var(--danger);
+}
+.pp-input:disabled,
+.pp-select select:disabled {
+  opacity: 0.55;
+}
+.pp-input[type="number"] {
+  font-variant-numeric: tabular-nums;
+}
+
+.pp-select {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+}
+.pp-select select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 24px;
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+.pp-select select option,
+.pp-select select optgroup {
+  background: var(--bg-elev);
+  color: var(--text);
+}
+.pp-select-chev {
+  position: absolute;
+  right: 7px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-3);
+  pointer-events: none;
+}
+
+/* ── field ── */
+.pp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.pp-field-label {
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  color: var(--text-2);
+}
+.pp-field-hint {
+  font-size: var(--font-size-xs);
+  color: var(--text-3);
+  line-height: 1.35;
+}
+.pp-field-wide {
+  grid-column: 1 / -1;
+}
+.pp-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--gap-md) var(--gap-md);
+}
+
+/* ── switch ── */
+.pp-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+  font-size: var(--font-size-sm);
+  color: var(--text);
+  min-width: 0;
+}
+.pp-switch input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+.pp-switch-track {
+  position: relative;
+  flex: none;
+  width: 28px;
+  height: 16px;
+  border-radius: 8px;
+  background: var(--border-strong);
+  transition: background var(--dur);
+}
+.pp-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--bg-elev);
+  box-shadow: 0 1px 2px var(--border-strong);
+  transition: transform var(--dur);
+}
+.pp-switch input:checked + .pp-switch-track {
+  background: var(--accent);
+}
+.pp-switch input:checked + .pp-switch-track .pp-switch-thumb {
+  transform: translateX(12px);
+}
+.pp-switch input:focus-visible + .pp-switch-track {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.pp-switch.is-disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.pp-switch-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── segmented ── */
+.pp-seg {
+  display: inline-flex;
+  padding: 2px;
+  gap: 2px;
+  border-radius: var(--radius);
+  background: var(--bg-sunken);
+  border: 1px solid var(--border);
+}
+.pp-seg button {
+  height: 24px;
+  padding: 0 10px;
+  border: none;
+  border-radius: calc(var(--radius) - 2px);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.pp-seg button:hover {
+  color: var(--text);
+}
+.pp-seg button.is-on {
+  background: var(--bg-elev);
+  color: var(--text);
+  box-shadow: 0 1px 2px var(--border-strong);
+}
+.pp-seg-sm button {
+  height: 20px;
+  padding: 0 7px;
+  font-size: var(--font-size-xs);
+}
+
+/* ── panel scaffolding ── */
+.pp-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--font-size-sm);
+  overflow: hidden;
+}
+.pp-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  min-height: 34px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.pp-toolbar-spacer {
+  flex: 1;
+}
+.pp-toolbar .pp-select select,
+.pp-toolbar .pp-input {
+  height: 24px;
+}
+.pp-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px;
+}
+.pp-body-flush {
+  padding: 0;
+}
+.pp-section-title {
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--text-3);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin: 4px 0 6px;
+}
+.pp-muted {
+  color: var(--text-3);
+}
+.pp-error-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  flex: none;
+  padding: 6px 10px;
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-size: var(--font-size-xs);
+  line-height: 1.4;
+  border-top: 1px solid var(--border);
+}
+.pp-error-line > span {
+  flex: 1;
+  min-width: 0;
+  word-break: break-word;
+}
+.pp-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--bg-selected);
+  color: var(--text-2);
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.pp-badge-ok {
+  background: var(--success-bg);
+  color: var(--success);
+}
+.pp-badge-err {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+.pp-badge-warn {
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+.pp-badge-accent {
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+.pp-kbd {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 3px;
+  border: 1px solid var(--border);
+  background: var(--bg-sunken);
+  color: var(--text-3);
+  font-family: var(--font-ui);
+  font-size: 10px;
+  line-height: 1;
+}
+
+/* ── empty state ── */
+.pp-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 100%;
+  min-height: 120px;
+  padding: 16px;
+  text-align: center;
+}
+.pp-empty-icon {
+  color: var(--text-3);
+  margin-bottom: 2px;
+}
+.pp-empty-title {
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  color: var(--text-2);
+}
+.pp-empty-hint {
+  max-width: 280px;
+  font-size: var(--font-size-xs);
+  color: var(--text-3);
+  line-height: 1.45;
+}
+.pp-empty-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+/* ── table ── */
+.pp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-sm);
+}
+.pp-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 5px 8px;
+  background: var(--bg-sunken);
+  color: var(--text-3);
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.pp-table td {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+/* ── dialog ── */
+.pp-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: color-mix(in srgb, var(--bg-sunken) 55%, transparent);
+  animation: pp-fade var(--dur) ease-out;
+}
+.pp-dialog {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 32px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elev);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  font-family: var(--font-ui);
+  font-size: var(--font-size);
+  overflow: hidden;
+  animation: pp-pop 140ms ease-out;
+}
+.pp-dialog-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  height: 44px;
+  padding: 0 10px 0 16px;
+  border-bottom: 1px solid var(--border);
+}
+.pp-dialog-title {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--font-size);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pp-dialog-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px;
+}
+.pp-dialog-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex: none;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-elev);
+}
+.pp-dialog-foot .pp-btn {
+  height: 28px;
+  padding: 0 12px;
+}
+.pp-dialog-foot-start {
+  margin-right: auto;
+}
+
+@keyframes pp-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes pp-pop {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.985);
+  }
+}
+
+/* ── misc ── */
+.pp-led {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--border-strong);
+  flex: none;
+}
+.pp-led.is-on {
+  background: var(--success);
+  box-shadow: 0 0 0 3px var(--success-bg);
+}
+.pp-scroll-thin {
+  scrollbar-width: thin;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pp-dialog,
+  .pp-dialog-backdrop,
+  .pp-spin {
+    animation: none;
+  }
+}
+
+/* ── checkbox ── */
+.pp-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--font-size-sm);
+  color: var(--text);
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+.pp-check input {
+  margin: 0;
+  width: 14px;
+  height: 14px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.pp-spin {
+  animation: pp-spin 0.9s linear infinite;
+}
+@keyframes pp-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

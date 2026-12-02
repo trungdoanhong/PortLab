@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- PortLab app icon: a terminal prompt (">_") under a serial-port connector. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1E293B"/>
+      <stop offset="1" stop-color="#0B1220"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5EEAD4"/>
+      <stop offset="1" stop-color="#22D3EE"/>
+    </linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="184" fill="url(#bg)"/>
+  <rect x="104" y="104" width="816" height="816" rx="180" fill="none" stroke="#475569" stroke-opacity="0.55" stroke-width="8"/>
+  <!-- serial connector (DB-9 style) -->
+  <path d="M300 236 H724 L676 372 H348 Z" fill="none" stroke="url(#accent)" stroke-width="36" stroke-linejoin="round"/>
+  <g fill="#5EEAD4">
+    <circle cx="402" cy="288" r="22"/>
+    <circle cx="471" cy="288" r="22"/>
+    <circle cx="540" cy="288" r="22"/>
+    <circle cx="609" cy="288" r="22"/>
+    <circle cx="436" cy="330" r="20" fill-opacity="0.75"/>
+    <circle cx="512" cy="330" r="20" fill-opacity="0.75"/>
+    <circle cx="588" cy="330" r="20" fill-opacity="0.75"/>
+  </g>
+  <!-- prompt -->
+  <path d="M300 498 L452 610 L300 722" fill="none" stroke="url(#accent)" stroke-width="72" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="512" y="664" width="212" height="72" rx="24" fill="#E2E8F0"/>
+</svg>

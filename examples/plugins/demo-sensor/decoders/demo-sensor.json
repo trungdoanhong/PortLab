@@ -1,0 +1,14 @@
+{
+  "id": "demo-sensor",
+  "name": "Demo sensor",
+  "description": "AA 55 | seq | temp i16be ×0.1 °C | humidity % | battery u16le mV | status | CRC-16/MODBUS",
+  "fields": [
+    { "name": "header", "type": "const", "expect": "AA 55" },
+    { "name": "seq", "type": "u8" },
+    { "name": "temperature", "type": "i16be", "scale": 0.1, "decimals": 1, "unit": "°C" },
+    { "name": "humidity", "type": "u8", "unit": "%" },
+    { "name": "battery", "type": "u16le", "scale": 0.001, "decimals": 2, "unit": "V" },
+    { "name": "status", "type": "u8", "enum": { "0": "OK", "1": "Warming up", "2": "Sensor fault" } },
+    { "name": "crc", "type": "checksum", "checksum": "crc16Modbus" }
+  ]
+}

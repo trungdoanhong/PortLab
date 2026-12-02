@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "name": "Demo sensor bench",
+  "description": "Cảm biến demo qua serial 9600: macro đọc dữ liệu, giải mã khung AA 55. Demo sensor over serial 9600 with a read macro and the frame decoder.",
+  "sessions": [
+    {
+      "config": {
+        "name": "Demo sensor",
+        "transport": {
+          "type": "serial",
+          "port": "",
+          "baud": 9600,
+          "dataBits": 8,
+          "parity": "none",
+          "stopBits": 1,
+          "flow": "none"
+        },
+        "framing": { "mode": "timeout", "ms": 30 }
+      },
+      "view": { "mode": "hex", "timestamps": "absolute", "ansiColors": true },
+      "autoConnect": false
+    }
+  ],
+  "macros": [
+    {
+      "id": "read",
+      "label": "Đọc dữ liệu (Read)",
+      "key": "F1",
+      "payload": { "data": "AA 55 01", "format": "hex", "checksum": "crc16Modbus" }
+    },
+    {
+      "id": "poll",
+      "label": "Đọc mỗi giây (Poll 1 s)",
+      "key": "F2",
+      "payload": { "data": "AA 55 01", "format": "hex", "checksum": "crc16Modbus" },
+      "repeatMs": 1000
+    }
+  ],
+  "highlights": [
+    { "id": "header", "pattern": "AA 55", "kind": "hex", "color": "accent", "enabled": true },
+    { "id": "fault", "pattern": "AA 55 ?? ?? ?? ?? ?? ?? 02", "kind": "hex", "color": "danger", "enabled": true }
+  ],
+  "autoResponses": [],
+  "decoders": ["demo-sensor"],
+  "layout": null
+}

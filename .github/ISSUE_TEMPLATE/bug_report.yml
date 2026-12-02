@@ -1,0 +1,117 @@
+name: Báo lỗi / Bug report
+description: PortLab không hoạt động như mong đợi / Something is not working
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Cảm ơn bạn đã báo lỗi! Hãy điền càng chi tiết càng tốt. Bạn có thể viết tiếng Việt hoặc tiếng Anh.
+        Thanks for reporting! Vietnamese or English are both fine.
+
+        **Lỗ hổng bảo mật?** Đừng mở issue công khai — xem [SECURITY.md](../blob/main/SECURITY.md).
+        **Security issue?** Please do not open a public issue — see SECURITY.md.
+
+  - type: textarea
+    id: what
+    attributes:
+      label: Chuyện gì xảy ra? / What happened?
+      description: Mô tả lỗi và điều bạn mong đợi. / Describe the bug and what you expected.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Các bước tái hiện / Steps to reproduce
+      placeholder: |
+        1. Cắm ESP32, chọn "ESP32 (CP2102)"
+        2. Bấm Kết nối
+        3. ...
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Phiên bản PortLab / PortLab version
+      description: Cài đặt → Giới thiệu / Settings → About
+      placeholder: "1.0.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Hệ điều hành / Operating system
+      options:
+        - Windows 11
+        - Windows 10
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+        - Linux (Ubuntu / Debian)
+        - Linux (Fedora / other)
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: os_version
+    attributes:
+      label: Phiên bản HĐH / OS version
+      placeholder: "macOS 15.2, Windows 11 24H2, Ubuntu 24.04..."
+
+  - type: dropdown
+    id: connection
+    attributes:
+      label: Loại kết nối / Connection type
+      multiple: true
+      options:
+        - Serial (COM / tty)
+        - TCP client
+        - TCP server
+        - UDP
+        - Không liên quan / Not connection related
+
+  - type: input
+    id: device
+    attributes:
+      label: Thiết bị / Device
+      description: Board hoặc thiết bị đang kết nối. / The board or device you are talking to.
+      placeholder: "ESP32-DevKitC, Arduino Uno, PLC Delta DVP, GPS u-blox NEO-6M..."
+
+  - type: dropdown
+    id: chip
+    attributes:
+      label: Chip USB-Serial / USB-serial adapter chip
+      description: PortLab hiển thị chip trong danh sách thiết bị. / PortLab shows the chip in the device list.
+      options:
+        - CH340 / CH341 / CH9102
+        - CP210x (CP2102, CP2104...)
+        - FTDI (FT232R, FT2232...)
+        - PL2303
+        - CDC-ACM (native USB, e.g. Arduino Leonardo, RP2040, STM32)
+        - Bluetooth serial
+        - Built-in / PCI COM port
+        - Không biết / Unknown
+        - Không áp dụng / Not applicable
+
+  - type: input
+    id: serial_settings
+    attributes:
+      label: Cấu hình cổng / Port settings
+      placeholder: "115200 8N1, no flow control, framing: delimiter \\n"
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log / thông báo lỗi / Logs or error message
+      description: |
+        Dán nguyên văn thông báo lỗi. Log ứng dụng: Cài đặt → Mở thư mục log.
+        Paste the exact error text. App logs: Settings → Open log folder.
+      render: text
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Thông tin thêm / Anything else
+      description: Ảnh chụp màn hình, file workspace (.portlab.json), video... / Screenshots, workspace file, video...

@@ -1,0 +1,53 @@
+name: Đề xuất tính năng / Feature request
+description: Gợi ý một tính năng hoặc cải tiến / Suggest an idea or improvement
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Vấn đề bạn gặp / The problem
+      description: Bạn đang cố làm gì và điều gì đang cản trở? / What are you trying to do, and what gets in the way?
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Giải pháp mong muốn / Proposed solution
+      description: Bạn muốn PortLab làm gì? Mô tả từ góc nhìn người dùng. / What should PortLab do? Describe it from the user's side.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Cách làm hiện tại / Alternatives or workarounds
+      description: Công cụ khác, script, macro... / Other tools, scripts, macros you use today.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Khu vực / Area
+      multiple: true
+      options:
+        - Kết nối Serial / Serial connection
+        - TCP / UDP
+        - Hiển thị log / Log view
+        - Gửi dữ liệu / Sending
+        - Macro
+        - Bộ giải mã / Decoders (Modbus, NMEA, ...)
+        - Tự động phản hồi / Auto-responses
+        - Script kiểm thử / Test scripts
+        - Cầu nối / Bridges
+        - Workspace / Template
+        - Plugin
+        - Giao diện / UI & themes
+        - Ngôn ngữ / Translations
+        - Khác / Other
+
+  - type: checkboxes
+    id: contribute
+    attributes:
+      label: Đóng góp / Contribution
+      options:
+        - label: Tôi muốn tự làm tính năng này (với hướng dẫn). / I'd like to implement this (with guidance).

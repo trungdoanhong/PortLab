@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "name": "UDP Broadcast",
+  "description": "Send/receive UDP broadcasts on port 5005 in the LAN (device discovery).",
+  "sessions": [
+    {
+      "config": {
+        "name": "UDP :5005",
+        "transport": {
+          "type": "udp",
+          "bind": "0.0.0.0",
+          "localPort": 5005,
+          "remoteHost": "255.255.255.255",
+          "remotePort": 5005,
+          "broadcast": true
+        },
+        "framing": { "mode": "none" }
+      },
+      "view": { "mode": "ascii", "timestamps": "absolute", "ansiColors": false },
+      "autoConnect": false
+    }
+  ],
+  "macros": [
+    { "id": "discover", "label": "Discover devices (DISCOVER)", "key": "F1", "payload": { "data": "DISCOVER", "format": "ascii", "lineEnding": "lf" } },
+    { "id": "hello", "label": "Send HELLO", "key": "F2", "payload": { "data": "HELLO", "format": "ascii", "lineEnding": "lf" } },
+    { "id": "beacon", "label": "Beacon every 2 s", "payload": { "data": "BEACON", "format": "ascii", "lineEnding": "lf" }, "repeatMs": 2000 }
+  ],
+  "highlights": [
+    { "id": "discover", "pattern": "DISCOVER|BEACON", "kind": "regex", "color": "accent", "enabled": true },
+    { "id": "reply", "pattern": "(?i)hello|here|found", "kind": "regex", "color": "success", "enabled": true }
+  ],
+  "autoResponses": [],
+  "decoders": [],
+  "layout": { "panels": ["signals", "stats"] }
+}

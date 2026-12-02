@@ -1,0 +1,138 @@
+.pp-decoder-count {
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+}
+.pp-decoder-frames {
+  flex: 0 1 auto;
+  max-height: 38%;
+  min-height: 56px;
+  overflow: auto;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-sunken);
+}
+.pp-decoder-frame {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 24px;
+  padding: 0 8px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.pp-decoder-frame:hover {
+  background: var(--bg-hover);
+}
+.pp-decoder-frame.is-sel {
+  background: var(--accent-bg);
+}
+.pp-decoder-seq {
+  flex: none;
+  width: 48px;
+  color: var(--text-3);
+}
+.pp-decoder-ts {
+  flex: none;
+  color: var(--meta);
+}
+.pp-decoder-len {
+  flex: none;
+  width: 38px;
+  text-align: right;
+  color: var(--text-3);
+}
+.pp-decoder-prev {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--rx);
+}
+.pp-decoder-wait {
+  padding: 14px 10px;
+  color: var(--text-3);
+  font-size: var(--font-size-xs);
+  text-align: center;
+}
+.pp-decoder-result {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pp-decoder-summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.pp-decoder-summary-text {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+  word-break: break-word;
+}
+.pp-decoder-error {
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-size: var(--font-size-xs);
+}
+.pp-hex {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 4px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-sunken);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+}
+.pp-hex-b {
+  padding: 0 1px;
+  border-radius: 2px;
+  color: var(--text-2);
+}
+.pp-hex-b.is-hl {
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+.pp-hex-b.is-bad {
+  color: var(--danger);
+}
+.pp-decoder-table td {
+  font-size: var(--font-size-xs);
+}
+.pp-decoder-table tr:hover td {
+  background: var(--bg-hover);
+}
+.pp-decoder-fname {
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.pp-decoder-fname svg {
+  vertical-align: -2px;
+  margin-right: 4px;
+}
+.pp-decoder-fval {
+  font-family: var(--font-mono);
+  word-break: break-all;
+}
+.pp-decoder-range,
+.pp-decoder-range-h {
+  width: 1%;
+  white-space: nowrap;
+  text-align: right;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+}
+.pp-decoder-table tr.is-bad td {
+  color: var(--danger);
+  background: var(--danger-bg);
+}

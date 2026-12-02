@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Hỏi đáp / Questions & help
+    url: https://github.com/portlab/portlab/discussions
+    about: Hỏi cách dùng PortLab hoặc chia sẻ workspace / Ask how-to questions or share workspaces.
+  - name: Báo lỗ hổng bảo mật / Report a security vulnerability
+    url: https://github.com/portlab/portlab/security/advisories/new
+    about: Báo riêng tư, không công khai / Report privately, not in a public issue.

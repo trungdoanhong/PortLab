@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "name": "GPS NMEA",
+  "description": "Read NMEA sentences from a GPS module (9600), decode and highlight GGA/RMC.",
+  "sessions": [
+    {
+      "config": {
+        "name": "GPS",
+        "transport": {
+          "type": "serial",
+          "port": "",
+          "baud": 9600,
+          "dataBits": 8,
+          "parity": "none",
+          "stopBits": 1,
+          "flow": "none"
+        },
+        "framing": {
+          "mode": "delimiter",
+          "delimiter": [13, 10],
+          "include": true,
+          "timeoutMs": 500
+        }
+      },
+      "view": { "mode": "ascii", "timestamps": "absolute", "ansiColors": false },
+      "autoConnect": false
+    }
+  ],
+  "macros": [
+    { "id": "rate-1hz", "label": "1 Hz update rate (MTK)", "key": "F1", "payload": { "data": "$PMTK220,1000*1F", "format": "ascii", "lineEnding": "crlf" } },
+    { "id": "rate-5hz", "label": "5 Hz update rate (MTK)", "key": "F2", "payload": { "data": "$PMTK220,200*2C", "format": "ascii", "lineEnding": "crlf" } },
+    { "id": "rmc-gga", "label": "Output RMC + GGA only (MTK)", "key": "F3", "payload": { "data": "$PMTK314,0,1,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0*28", "format": "ascii", "lineEnding": "crlf" } },
+    { "id": "hot-start", "label": "Hot start (MTK)", "key": "F4", "payload": { "data": "$PMTK101*32", "format": "ascii", "lineEnding": "crlf" } },
+    { "id": "cold-start", "label": "Cold start (MTK)", "key": "F5", "payload": { "data": "$PMTK103*30", "format": "ascii", "lineEnding": "crlf" } },
+    { "id": "firmware", "label": "Firmware version (MTK)", "key": "F6", "payload": { "data": "$PMTK605*31", "format": "ascii", "lineEnding": "crlf" } }
+  ],
+  "highlights": [
+    { "id": "gga", "pattern": "^\\$G[PNLAB]GGA", "kind": "regex", "color": "accent", "enabled": true },
+    { "id": "rmc", "pattern": "^\\$G[PNLAB]RMC", "kind": "regex", "color": "success", "enabled": true },
+    { "id": "gsv", "pattern": "^\\$G[PNLAB]GSV", "kind": "regex", "color": "teal", "enabled": true },
+    { "id": "txt", "pattern": "^\\$(G[PNLAB]TXT|PMTK)", "kind": "regex", "color": "purple", "enabled": true },
+    { "id": "no-fix", "pattern": "^\\$G[PNLAB]RMC,[^,]*,V", "kind": "regex", "color": "warning", "enabled": true }
+  ],
+  "autoResponses": [],
+  "decoders": ["nmea"],
+  "layout": { "panels": ["decoder", "chart"] }
+}

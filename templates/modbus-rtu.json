@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "name": "Modbus RTU",
+  "description": "Modbus RTU over RS-485, 9600 8N1. Sample requests get the CRC added automatically; frames are decoded.",
+  "sessions": [
+    {
+      "config": {
+        "name": "Modbus RTU",
+        "transport": {
+          "type": "serial",
+          "port": "",
+          "baud": 9600,
+          "dataBits": 8,
+          "parity": "none",
+          "stopBits": 1,
+          "flow": "none"
+        },
+        "framing": { "mode": "timeout", "ms": 10 }
+      },
+      "view": { "mode": "hex", "timestamps": "delta", "ansiColors": false },
+      "autoConnect": false
+    }
+  ],
+  "macros": [
+    { "id": "fc03", "label": "Read 10 registers (FC03)", "key": "F1", "payload": { "data": "01 03 00 00 00 0A", "format": "hex", "checksum": "crc16Modbus" } },
+    { "id": "fc04", "label": "Read 2 input registers (FC04)", "key": "F2", "payload": { "data": "01 04 00 00 00 02", "format": "hex", "checksum": "crc16Modbus" } },
+    { "id": "fc01", "label": "Read 8 coils (FC01)", "key": "F3", "payload": { "data": "01 01 00 00 00 08", "format": "hex", "checksum": "crc16Modbus" } },
+    { "id": "fc02", "label": "Read 8 discrete inputs (FC02)", "key": "F4", "payload": { "data": "01 02 00 00 00 08", "format": "hex", "checksum": "crc16Modbus" } },
+    { "id": "fc05-on", "label": "Coil 0 ON (FC05)", "key": "F5", "payload": { "data": "01 05 00 00 FF 00", "format": "hex", "checksum": "crc16Modbus" } },
+    { "id": "fc05-off", "label": "Coil 0 OFF (FC05)", "key": "F6", "payload": { "data": "01 05 00 00 00 00", "format": "hex", "checksum": "crc16Modbus" } },
+    { "id": "fc06", "label": "Write register 1 = 3 (FC06)", "key": "F7", "payload": { "data": "01 06 00 01 00 03", "format": "hex", "checksum": "crc16Modbus" } },
+    { "id": "poll", "label": "Poll every 1 s (FC03)", "payload": { "data": "01 03 00 00 00 0A", "format": "hex", "checksum": "crc16Modbus" }, "repeatMs": 1000 }
+  ],
+  "highlights": [],
+  "autoResponses": [],
+  "decoders": ["modbus-rtu"],
+  "layout": { "panels": ["macro", "decoder"] }
+}

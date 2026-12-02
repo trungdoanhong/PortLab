@@ -1,0 +1,44 @@
+# Changelog
+
+All notable changes to PortLab are documented here.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
+project uses [Semantic Versioning](https://semver.org/).
+
+The release workflow copies the section matching the tag (e.g. `## [1.0.0]`) into
+the GitHub release notes, so keep the heading format.
+
+## [Unreleased]
+
+## [1.0.0] - 2026-12-02
+
+First public release.
+
+### Added
+
+- **Simple start screen**: pick a device and press Connect. Friendly device names
+  ("ESP32 (CP2102)", "Arduino Uno", "USB Serial (CH340)"), hot-plug detection,
+  automatic baud-rate detection and plain-language error messages in English (default)
+  and Vietnamese.
+- **Connections**: serial ports, TCP client (auto-reconnect), TCP server (multiple
+  clients) and UDP, each in its own tab.
+- **Log view**: ASCII, HEX or both side by side; absolute / delta timestamps;
+  TX/RX colouring; search and highlight rules (text, regex, hex with `??`
+  wildcards); ANSI colours; configurable framing (timeout, delimiter, fixed length).
+- **Sending**: ASCII, HEX or escaped text (`\r \n \xNN`), checksums
+  (CRC-16/MODBUS, CRC-16/CCITT, CRC-32, XOR, SUM8, LRC), line endings, repeat
+  sending and sending files in chunks.
+- **Logging**: record to `.txt`, `.csv` or raw `.bin`; export the current log.
+- **Panels** (dockable, added on demand): macros on F1–F12, statistics, live chart,
+  protocol decoders (Modbus RTU, Modbus TCP, NMEA 0183, custom), auto-responses,
+  JavaScript test scripts, serial ↔ TCP/UDP bridges, modem signals (DTR/RTS/CTS/DSR/CD/RI).
+- **Command palette** (Ctrl/Cmd+K) for every action.
+- **Workspaces** (`.portlab.json`) that save sessions, macros, highlights,
+  auto-responses, decoders and the panel layout; built-in templates.
+- **Plugins** that add decoders, templates and scripts.
+- Light and dark themes; Vietnamese (default) and English UI.
+- In-app updates from GitHub releases (signed).
+- `vdev` virtual device tool for testing without hardware (PTY serial, TCP, UDP;
+  echo, AT modem, Modbus RTU/TCP slave, NMEA GPS, throughput stream).
+
+[Unreleased]: https://github.com/portlab/portlab/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/portlab/portlab/releases/tag/v1.0.0

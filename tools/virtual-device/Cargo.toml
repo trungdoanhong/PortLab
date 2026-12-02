@@ -1,0 +1,19 @@
+[package]
+name = "portlab-virtual-device"
+description = "Virtual serial devices (PTY pairs) and TCP/UDP fake devices for testing PortLab"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "vdev"
+path = "src/main.rs"
+
+[dependencies]
+tokio.workspace = true
+anyhow.workspace = true
+clap = { version = "4", features = ["derive"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

@@ -1,0 +1,128 @@
+.pp-auto-sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--font-size-xs);
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.pp-auto-sync.is-err {
+  color: var(--danger);
+}
+.pp-auto-test {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-sunken);
+}
+.pp-auto-test-out {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--font-size-xs);
+}
+.pp-auto-test-hit {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.pp-auto-test-name {
+  font-weight: 500;
+  white-space: nowrap;
+}
+.pp-auto-test-hit code,
+.pp-auto-desc code {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+}
+.pp-auto-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pp-auto-rule {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  transition: border-color var(--dur), background 600ms;
+}
+.pp-auto-rule.is-open {
+  border-color: var(--border-strong);
+}
+.pp-auto-rule.is-flash {
+  background: var(--success-bg);
+  border-color: var(--success);
+  transition: none;
+}
+.pp-auto-rule.is-off .pp-auto-summary {
+  opacity: 0.55;
+}
+.pp-auto-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 8px;
+}
+.pp-auto-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  padding: 2px 0;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pp-auto-name {
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pp-auto-desc {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: var(--font-size-xs);
+  color: var(--text-3);
+}
+.pp-auto-desc code.is-bad {
+  color: var(--danger);
+}
+.pp-auto-chev {
+  flex: none;
+  color: var(--text-3);
+  cursor: pointer;
+  transition: transform var(--dur);
+}
+.pp-auto-rule.is-open .pp-auto-chev {
+  transform: rotate(180deg);
+}
+.pp-auto-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  border-top: 1px solid var(--border);
+}
+.pp-auto-edit .pp-section-title {
+  margin: 2px 0 -4px;
+}
+.pp-auto-actions {
+  display: flex;
+  justify-content: flex-end;
+}
