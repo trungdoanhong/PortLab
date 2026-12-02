@@ -9,6 +9,8 @@ the GitHub release notes, so keep the heading format.
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-02
+
 ### Fixed
 
 - Macros, highlight rules, auto-responses, decoders and the panel layout are no longer lost when
@@ -116,7 +118,8 @@ First public release.
 - `vdev` virtual device tool for testing without hardware (PTY serial, TCP, UDP;
   echo, AT modem, Modbus RTU/TCP slave, NMEA GPS, throughput stream).
 
-[Unreleased]: https://github.com/trungdoanhong/PortLab/compare/v1.2.1...HEAD
+[Unreleased]: https://github.com/trungdoanhong/PortLab/compare/v1.2.2...HEAD
+[1.2.2]: https://github.com/trungdoanhong/PortLab/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/trungdoanhong/PortLab/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/trungdoanhong/PortLab/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/trungdoanhong/PortLab/releases/tag/v1.1.0
