@@ -74,6 +74,11 @@ export const api = {
     invoke<string>("read_plugin_script", { pluginId, script }),
   pluginsDir: () => invoke<string>("plugins_dir"),
 
+  // MCP (AI control)
+  mcpStatus: () => invoke<T.McpStatus>("mcp_status"),
+  mcpSetEnabled: (enabled: boolean) => invoke<T.McpStatus>("mcp_set_enabled", { enabled }),
+  mcpRegenerateToken: () => invoke<T.McpStatus>("mcp_regenerate_token"),
+
   // files
   writeTextFile: (path: string, contents: string) => invoke<void>("write_text_file", { path, contents }),
 };

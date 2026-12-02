@@ -3,11 +3,13 @@
 //! - one command per `src/api/commands.ts` entry (see [`commands`]),
 //! - batched event streaming over a Tauri `Channel` (see [`events`]),
 //! - plugins: single-instance, window-state, dialog, opener, process, updater,
+//! - built-in MCP server for AI assistants (see [`mcp`], off by default),
 //! - graceful shutdown: open ports are closed before the process exits.
 
 mod commands;
 mod events;
 mod logging;
+mod mcp;
 #[cfg(target_os = "macos")]
 mod menu;
 #[cfg(desktop)]
@@ -15,6 +17,7 @@ mod updater;
 
 use commands::DataDir;
 use events::EventForwarder;
+use mcp::McpController;
 use portlab_core::Engine;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -73,8 +76,20 @@ pub fn run() {
                     Box::new(e) as Box<dyn std::error::Error>
                 })?;
             tracing::info!(data_dir = %data_dir.display(), "engine ready");
+            let mcp_enabled = engine.get_settings().mcp_enabled;
             app.manage(engine);
+            app.manage(McpController::new(data_dir.clone()));
             app.manage(DataDir(data_dir));
+            if mcp_enabled {
+                let handle = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    let engine = handle.state::<Arc<Engine>>().inner().clone();
+                    handle
+                        .state::<McpController>()
+                        .apply(&handle, &engine, false)
+                        .await;
+                });
+            }
 
             #[cfg(desktop)]
             updater::spawn_background_check(app.handle().clone());
@@ -124,6 +139,9 @@ pub fn run() {
             commands::read_plugin_script,
             commands::plugins_dir,
             commands::write_text_file,
+            commands::mcp_status,
+            commands::mcp_set_enabled,
+            commands::mcp_regenerate_token,
         ])
         .build(tauri::generate_context!())
         .expect("error while building PortLab");
@@ -142,6 +160,9 @@ pub fn run() {
 fn shutdown(app: &tauri::AppHandle) {
     if let Some(fw) = app.try_state::<EventForwarder>() {
         fw.stop();
+    }
+    if let Some(ctl) = app.try_state::<McpController>() {
+        mcp::shutdown_blocking(&ctl);
     }
     let Some(engine) = app.try_state::<Arc<Engine>>() else {
         return;

@@ -9,6 +9,19 @@ the GitHub release notes, so keep the heading format.
 
 ## [Unreleased]
 
+### Added
+
+- **AI control (MCP)**: a built-in [Model Context Protocol](https://modelcontextprotocol.io)
+  server lets AI assistants (Claude Desktop, Claude Code, Cursor, VS Code) operate PortLab:
+  list ports, open serial/TCP/UDP sessions, `send_and_wait` for replies, read logs with
+  cursors, run scripts, decode frames and more (39 tools). Off by default; turn it on in
+  Settings → AI control (MCP). Streamable HTTP on `127.0.0.1` with a bearer token, plus
+  `portlab mcp` (stdio) which drives the running app or runs headless (`--headless`,
+  `--connect`). An AI cannot change the MCP settings. Tool calls appear live in the app.
+  See [docs/mcp.md](docs/mcp.md).
+- `portlab --version`.
+- New crate `crates/portlab-mcp` with a stand-alone `portlab-mcp` binary for servers and CI.
+
 ## [1.0.0] - 2026-12-02
 
 First public release.

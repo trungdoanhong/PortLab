@@ -7,6 +7,8 @@
 //   COM7  "Arduino Uno"        9600   — plugs in ~6 s after start, prints a counter
 // Network: TCP client = echo server (port 1 → refused, host "10.255.255.1" → timeout,
 // "*.invalid" → unreachable); TCP server gets two fake clients; UDP echoes + a beacon peer.
+// AI control (MCP): when enabled, a fake AI client connects after ~3 s, opens COM3, sends
+// AT+GMR and reads the log; activity is delivered through `mockOnMcpActivity`.
 import type { Api } from "./commands";
 import type * as T from "./types";
 import { bytesToB64, b64ToBytes } from "./types";
@@ -29,6 +31,8 @@ const DEFAULT_SETTINGS: T.AppSettings = {
   checkUpdates: true,
   fontSize: 13,
   lastWorkspace: null,
+  mcpEnabled: false,
+  mcpPort: 47820,
 };
 
 function loadLocal<V>(key: string, fallback: V): V {
@@ -500,6 +504,155 @@ const DECODERS: T.DecoderInfo[] = [
   { id: "nmea-0183", name: "NMEA 0183", description: "GPS sentences ($GPGGA, $GPRMC…)", source: "builtin" },
 ];
 
+
+// ── MCP (AI control) ──
+
+const MCP_EXE = "/Applications/PortLab.app/Contents/MacOS/portlab";
+type ActivityListener = (a: T.McpActivity) => void;
+const mcpListeners = new Set<ActivityListener>();
+let mcpClients = 0;
+let mcpTimers: ReturnType<typeof setTimeout>[] = [];
+let mcpRunId = 0;
+
+function newToken(): string {
+  const bytes = new Uint8Array(24);
+  for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  return "pl_" + Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+let mcpToken: string = (() => {
+  try {
+    const saved = localStorage.getItem("portlab.mock.mcpToken");
+    if (saved) return saved;
+  } catch {
+    /* storage unavailable */
+  }
+  const tok = newToken();
+  try {
+    localStorage.setItem("portlab.mock.mcpToken", tok);
+  } catch {
+    /* storage unavailable */
+  }
+  return tok;
+})();
+
+function mcpPort(): number {
+  return settings.mcpPort ?? 47820;
+}
+
+function mcpSnippets(port: number, token: string): T.McpClientSnippets {
+  const url = `http://127.0.0.1:${port}/mcp`;
+  return {
+    claudeDesktop: JSON.stringify({ mcpServers: { portlab: { command: MCP_EXE, args: ["mcp"] } } }, null, 2),
+    claudeCode: `claude mcp add portlab -- "${MCP_EXE}" mcp`,
+    http: `URL:    ${url}\nHeader: Authorization: Bearer ${token}`,
+  };
+}
+
+function mcpStatusNow(): T.McpStatus {
+  const enabled = !!settings.mcpEnabled;
+  const port = mcpPort();
+  // Ports below 1024 need privileges: simulate a bind error so the error state can be demoed.
+  const error = enabled && port < 1024 ? `could not bind 127.0.0.1:${port}: permission denied` : null;
+  const running = enabled && !error;
+  return {
+    enabled,
+    running,
+    url: running ? `http://127.0.0.1:${port}/mcp` : null,
+    port,
+    token: mcpToken,
+    clients: running ? mcpClients : 0,
+    error,
+    exePath: MCP_EXE,
+    snippets: mcpSnippets(port, mcpToken),
+  };
+}
+
+function mcpAct(tool: string, ok: boolean, summary: string, session?: T.SessionId | null) {
+  const a: T.McpActivity = { ts: nowUs(), tool, ok, summary, session: session ?? null };
+  for (const l of mcpListeners) l(a);
+}
+
+function mcpStop() {
+  mcpRunId++;
+  mcpTimers.forEach(clearTimeout);
+  mcpTimers = [];
+  mcpClients = 0;
+}
+
+/** A scripted AI assistant: connect, open COM3, query the firmware, then poll stats. */
+function mcpSimulateClient() {
+  mcpStop();
+  if (!mcpStatusNow().running) return;
+  const run = mcpRunId;
+  const at = (ms: number, fn: () => void | Promise<void>) => {
+    mcpTimers.push(
+      setTimeout(() => {
+        if (run === mcpRunId) void fn();
+      }, ms),
+    );
+  };
+  let sid: T.SessionId | null = null;
+  at(3000, () => {
+    mcpClients = 1;
+    mcpAct("list_ports", true, `${ports.length} ports: ${ports.map((p) => p.name).join(", ")}`);
+  });
+  at(4500, async () => {
+    try {
+      sid = await mockApi.openSession({ transport: { type: "serial", port: "COM3", baud: 115200 } });
+      mcpAct("open_serial", true, `COM3 @ 115200 → #${sid}`, sid);
+    } catch (e) {
+      mcpAct("open_serial", false, (e as T.CoreError).message ?? String(e));
+      const existing = [...sessions.values()].find(
+        (s) => s.info.config.transport.type === "serial" && (s.info.config.transport as T.SerialConfig).port === "COM3",
+      );
+      if (existing) {
+        sid = existing.info.id;
+        mcpAct("list_sessions", true, `${sessions.size} open · using #${sid} (COM3)`, sid);
+      }
+    }
+  });
+  at(7000, async () => {
+    if (sid == null || !sessions.has(sid)) return;
+    const started = Date.now();
+    try {
+      const n = await doSend({ session: sid, payload: { data: "AT+GMR", lineEnding: "crlf" } });
+      await sleep(180);
+      mcpAct("send_and_wait", true, `sent "AT+GMR" (${n} B) · matched "OK" in ${Date.now() - started} ms`, sid);
+    } catch (e) {
+      mcpAct("send_and_wait", false, (e as T.CoreError).message ?? String(e), sid);
+    }
+  });
+  at(8500, () => {
+    if (sid == null || !sessions.has(sid)) return;
+    const n = Math.min(50, getSession(sid).log.length);
+    mcpAct("read_log", true, `read ${n} frames from #${sid}`, sid);
+  });
+  at(10000, () => {
+    if (sid == null) return;
+    mcpAct("wait_for", false, `timed out after 1500 ms waiting for "ready" on #${sid}`, sid);
+  });
+  const poll = (ms: number) =>
+    at(ms, () => {
+      const s = sid != null ? sessions.get(sid) : undefined;
+      if (s) mcpAct("get_stats", true, `#${s.info.id}: rx ${s.info.stats.rxBytes} B, tx ${s.info.stats.txBytes} B`, s.info.id);
+      poll(20000);
+    });
+  poll(25000);
+}
+
+/** Browser stand-in for the shell's `mcp://activity` event. */
+export function mockOnMcpActivity(cb: ActivityListener): () => void {
+  mcpListeners.add(cb);
+  return () => mcpListeners.delete(cb);
+}
+
+let mcpBooted = false;
+function mcpBoot() {
+  if (mcpBooted) return;
+  mcpBooted = true;
+  if (mcpStatusNow().running) mcpSimulateClient();
+}
+
 // ── the Api ──
 
 export const mockApi: Api = {
@@ -795,6 +948,32 @@ export const mockApi: Api = {
     throw fail("notFound", "no plugins in the mock backend");
   },
   pluginsDir: async () => "/mock/plugins",
+
+  async mcpStatus() {
+    mcpBoot();
+    return mcpStatusNow();
+  },
+  async mcpSetEnabled(enabled) {
+    mcpBooted = true;
+    await sleep(150);
+    settings = { ...settings, mcpEnabled: enabled, mcpPort: mcpPort() };
+    saveLocal("portlab.mock.settings", settings);
+    if (enabled) mcpSimulateClient();
+    else mcpStop();
+    return mcpStatusNow();
+  },
+  async mcpRegenerateToken() {
+    mcpToken = newToken();
+    try {
+      localStorage.setItem("portlab.mock.mcpToken", mcpToken);
+    } catch {
+      /* storage unavailable */
+    }
+    // Existing clients are dropped; the scripted one reconnects with the new token.
+    if (mcpStatusNow().running) mcpSimulateClient();
+    return mcpStatusNow();
+  },
+
   writeTextFile: async () => {},
 };
 

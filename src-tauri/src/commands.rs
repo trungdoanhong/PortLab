@@ -6,6 +6,7 @@
 //! Argument names are snake_case versions of the camelCase keys the UI sends.
 
 use crate::events::EventForwarder;
+use crate::mcp::{McpController, McpStatus};
 use base64::Engine as _;
 use portlab_core::{
     AppSettings, AutoResponseRule, BaudDetectRequest, BaudDetectResult, BridgeConfig, BridgeInfo,
@@ -198,9 +199,17 @@ pub async fn get_settings(engine: Eng<'_>) -> CmdResult<AppSettings> {
     Ok(engine.get_settings())
 }
 
+/// MCP access (`mcpEnabled` / `mcpPort`) is owned by the `mcp_*` commands: the values
+/// sent here are ignored so a stale UI copy can never switch AI control on or off.
 #[tauri::command]
-pub async fn set_settings(engine: Eng<'_>, settings: AppSettings) -> CmdResult<()> {
-    blocking(&engine, move |e| e.set_settings(settings)).await
+pub async fn set_settings(engine: Eng<'_>, mut settings: AppSettings) -> CmdResult<()> {
+    blocking(&engine, move |e| {
+        let current = e.get_settings();
+        settings.mcp_enabled = current.mcp_enabled;
+        settings.mcp_port = current.mcp_port;
+        e.set_settings(settings)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -324,4 +333,45 @@ pub async fn write_text_file(path: String, contents: String) -> CmdResult<()> {
     })
     .await
     .map_err(|e| Error::other(e.to_string()))?
+}
+
+// ── MCP (AI control) ──
+
+#[tauri::command]
+pub async fn mcp_status(engine: Eng<'_>, mcp: State<'_, McpController>) -> CmdResult<McpStatus> {
+    Ok(mcp.status(&engine).await)
+}
+
+/// Turns the MCP server on/off (persisted in settings). Enabling creates the access
+/// token on first use; a port-in-use failure is reported in `McpStatus.error`.
+#[tauri::command]
+pub async fn mcp_set_enabled(
+    app: AppHandle,
+    engine: Eng<'_>,
+    mcp: State<'_, McpController>,
+    enabled: bool,
+) -> CmdResult<McpStatus> {
+    blocking(&engine, move |e| {
+        let mut s = e.get_settings();
+        s.mcp_enabled = enabled;
+        e.set_settings(s)
+    })
+    .await?;
+    mcp.apply(&app, &engine, false).await;
+    Ok(mcp.status(&engine).await)
+}
+
+/// Replaces the access token (connected HTTP clients must be reconfigured) and
+/// restarts a running server with it.
+#[tauri::command]
+pub async fn mcp_regenerate_token(
+    app: AppHandle,
+    engine: Eng<'_>,
+    mcp: State<'_, McpController>,
+) -> CmdResult<McpStatus> {
+    mcp.regenerate_token().await?;
+    if engine.get_settings().mcp_enabled {
+        mcp.apply(&app, &engine, true).await;
+    }
+    Ok(mcp.status(&engine).await)
 }

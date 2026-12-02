@@ -105,6 +105,11 @@ Nếu `brltty` chiếm mất cổng CH340 trên Ubuntu, gỡ nó: `sudo apt remo
 Kết nối mạng? Chọn **TCP client**, **TCP server** hoặc **UDP** trên màn hình bắt đầu, nhập địa chỉ và cổng.
 Mọi thao tác khác: nhấn **Ctrl+K** (macOS: **Cmd+K**) và gõ tên lệnh.
 
+**Điều khiển bằng AI (MCP)**
+- Cho trợ lý AI (Claude Desktop, Claude Code, Cursor, VS Code) điều khiển PortLab: liệt kê cổng, kết nối, gửi lệnh và đọc phản hồi ngay trong cửa sổ bạn đang xem
+- Tắt mặc định; chỉ chạy trên máy này, có mã truy cập; chạy được không cửa sổ cho CI (`portlab mcp --headless`)
+- Cài đặt: Cài đặt → Điều khiển bằng AI (MCP) → sao chép đoạn cấu hình. Chi tiết: **[docs/mcp.md](docs/mcp.md#điều-khiển-bằng-ai-mcp)**
+
 Xem hướng dẫn đầy đủ: **[docs/user-guide.md](docs/user-guide.md)**.
 
 ## Tài liệu
@@ -114,6 +119,7 @@ Xem hướng dẫn đầy đủ: **[docs/user-guide.md](docs/user-guide.md)**.
 | [Hướng dẫn sử dụng](docs/user-guide.md) · [English](docs/user-guide.en.md) | Kết nối, gửi nhận, macro, workspace, bảng công cụ, xử lý sự cố |
 | [Script kiểm thử](docs/scripting.md) | API JavaScript cho script tự động |
 | [Plugin](docs/plugins.md) | Định dạng plugin: bộ giải mã, template, script |
+| [Điều khiển bằng AI (MCP)](docs/mcp.md#điều-khiển-bằng-ai-mcp) | Kết nối trợ lý AI, bảo mật, danh sách công cụ |
 | [Phát triển](docs/development.md) | Dựng môi trường, chạy thử, test, thiết bị ảo `vdev` |
 | [Phát hành](docs/release.md) | Quy trình ra phiên bản, ký số, cập nhật tự động |
 | [Kiến trúc](ARCHITECTURE.md) | Tổng quan mã nguồn |

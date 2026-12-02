@@ -1,17 +1,19 @@
 // Tiny i18n runtime shared by all UI modules. Dictionaries are split by owner:
 //   core.ts   (ui-core)   — screens, terminal, errors, common words
 //   panels.ts (ui-panels) — panels, palette, workspace, settings
+//   mcp.ts               — AI control (MCP): settings section, activity chip, tab badge
 // Keys are dotted: "start.title", "panel.macro.add". Vars: t("x", { n: 3 }) with "{n}" in text.
 
 import { useApp } from "../store/app";
 import type { Language } from "../api/types";
 import { core } from "./core";
 import { panels } from "./panels";
+import { mcp } from "./mcp";
 
 export type Dict = Record<string, string>;
 const dicts: Record<Language, Dict> = {
-  vi: { ...core.vi, ...panels.vi },
-  en: { ...core.en, ...panels.en },
+  vi: { ...core.vi, ...panels.vi, ...mcp.vi },
+  en: { ...core.en, ...panels.en, ...mcp.en },
 };
 
 let current: Language = "en";

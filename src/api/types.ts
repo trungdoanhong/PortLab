@@ -284,6 +284,48 @@ export interface AppSettings {
   checkUpdates: boolean;
   fontSize: number;
   lastWorkspace?: string | null;
+  /** Built-in MCP server for AI assistants (off by default). */
+  mcpEnabled?: boolean;
+  mcpPort?: number;
+}
+
+// ── MCP (AI control) ──
+
+export interface McpClientSnippets {
+  /** JSON for claude_desktop_config.json / Cursor mcp.json ("mcpServers" entry). */
+  claudeDesktop: string;
+  /** Shell command for Claude Code. */
+  claudeCode: string;
+  /** Streamable-HTTP connection for clients that support URL + header. */
+  http: string;
+}
+
+export interface McpStatus {
+  enabled: boolean;
+  running: boolean;
+  /** "http://127.0.0.1:47820/mcp" when running. */
+  url: string | null;
+  port: number;
+  token: string;
+  /** Active MCP sessions (connected AI clients). */
+  clients: number;
+  /** Bind/start error, e.g. port in use. */
+  error: string | null;
+  /** Absolute path of the PortLab executable (used as `<exe> mcp` stdio command). */
+  exePath: string;
+  snippets: McpClientSnippets;
+}
+
+/** Tauri event `mcp://activity`, one per tool call. */
+export interface McpActivity {
+  /** µs since epoch */
+  ts: number;
+  tool: string;
+  ok: boolean;
+  /** Session the call acted on / created, if any. */
+  session?: number | null;
+  /** One line, e.g. "send 6 B to #2" or the error message. */
+  summary: string;
 }
 
 export interface DecoderInfo {

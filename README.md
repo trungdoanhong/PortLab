@@ -105,6 +105,11 @@ If `brltty` grabs your CH340 port on Ubuntu, remove it: `sudo apt remove brltty`
 Network device? Choose **TCP client**, **TCP server** or **UDP** on the start screen and enter the address and port.
 Everything else: press **Ctrl+K** (macOS: **Cmd+K**) and type what you want to do.
 
+**AI control (MCP)**
+- Let AI assistants (Claude Desktop, Claude Code, Cursor, VS Code) operate PortLab: list ports, connect, send commands and read replies in the window you are watching
+- Off by default; localhost only, token-protected; also runs headless for CI (`portlab mcp --headless`)
+- Setup: Settings → AI control (MCP) → copy the snippet. Details: **[docs/mcp.md](docs/mcp.md)**
+
 Full guide: **[docs/user-guide.en.md](docs/user-guide.en.md)**.
 
 ## Documentation
@@ -114,6 +119,7 @@ Full guide: **[docs/user-guide.en.md](docs/user-guide.en.md)**.
 | [User guide](docs/user-guide.en.md) · [Tiếng Việt](docs/user-guide.md) | Connecting, sending/receiving, macros, workspaces, panels, troubleshooting |
 | [Test scripts](docs/scripting.md) | JavaScript API for automated scripts |
 | [Plugins](docs/plugins.md) | Plugin format: decoders, templates, scripts |
+| [AI control (MCP)](docs/mcp.md) | Connecting AI assistants, security, tool reference |
 | [Development](docs/development.md) | Setup, running, tests, the `vdev` virtual device |
 | [Releasing](docs/release.md) | Versioning, code signing, auto-updates |
 | [Architecture](ARCHITECTURE.md) | How the code is organised |

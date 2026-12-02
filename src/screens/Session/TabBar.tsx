@@ -6,6 +6,7 @@ import { usePalette } from "../../components/palette/registry";
 import { useT } from "../../i18n";
 import { runCommand } from "../../lib/palette";
 import { IconButton, shortcut } from "../../components/common/controls";
+import { AiChip, AiTabBadge } from "../../components/mcp/AiChip";
 import "./Session.css";
 
 export function TabBar() {
@@ -45,6 +46,7 @@ export function TabBar() {
               >
                 <span className={`pl-dot is-${s.info.state}`} aria-hidden />
                 <span className="tab-name">{s.info.name}</span>
+                <AiTabBadge id={id} />
                 {s.unread > 0 && !on && (
                   <span className="tab-unread" aria-label={t("tabs.unread", { n: s.unread })}>
                     {s.unread > 999 ? "999+" : s.unread}
@@ -76,6 +78,7 @@ export function TabBar() {
         <IconPlus size={15} />
       </IconButton>
       <span className="tabbar-spacer" />
+      <AiChip />
       <IconButton label={`${t("tabs.palette")} (${shortcut("K")})`} size="sm" onClick={() => usePalette.getState().setOpen(true)}>
         <IconCommand size={15} />
       </IconButton>

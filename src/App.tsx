@@ -9,6 +9,8 @@ import { onGlobalKeyDown, registerCoreCommands } from "./screens/commands";
 import { CommandPalette } from "./components/palette/CommandPalette";
 import { Toaster } from "./components/common/Toaster";
 import { Spinner } from "./components/common/controls";
+import { AiChip } from "./components/mcp/AiChip";
+import { useMcpRoot } from "./components/mcp/useMcpRoot";
 import "./App.css";
 
 export function App() {
@@ -22,6 +24,8 @@ export function App() {
 
   // Palette titles are translated at registration time → re-register on language change.
   useEffect(() => registerCoreCommands(), [lang]);
+  // AI control (MCP): status, activity stream, palette commands.
+  useMcpRoot();
 
   useEffect(() => {
     window.addEventListener("keydown", onGlobalKeyDown);
@@ -43,6 +47,7 @@ export function App() {
       <div className="app-body">
         {hasActive && activeId != null && <SessionScreen sessionId={activeId} hidden={!showSession} />}
         {!showSession && <StartScreen />}
+        {!hasTabs && <AiChip floating />}
       </div>
       <CommandPalette />
       <Toaster />

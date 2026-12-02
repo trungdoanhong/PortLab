@@ -14,7 +14,8 @@ import {
 } from "../api";
 import { useApp, type SessionUi } from "./app";
 import { frames } from "./frames";
-import { forgetSession, makeSessionUi } from "./eventLoop";
+import { beginLocalOpen, forgetSession, makeSessionUi } from "./eventLoop";
+import { useMcp } from "./mcp";
 import { moveSendPrefs, useSendPrefs } from "./sendPrefs";
 import { toast } from "./toast";
 import { t } from "../i18n";
@@ -73,18 +74,23 @@ export async function connect(
     return null;
   }
   const named: SessionConfig = { ...config, name: config.name || transportLabel(config.transport) };
-  const id = await api.openSession(named);
-  const info = await infoFor(id, named);
-  const t0 = named.transport;
-  const extra: Partial<SessionUi> = { device: opts?.device ?? null };
-  if (t0.type === "serial") {
-    extra.dtr = t0.dtr ?? true;
-    extra.rts = t0.rts ?? true;
+  const done = beginLocalOpen();
+  try {
+    const id = await api.openSession(named);
+    const info = await infoFor(id, named);
+    const t0 = named.transport;
+    const extra: Partial<SessionUi> = { device: opts?.device ?? null };
+    if (t0.type === "serial") {
+      extra.dtr = t0.dtr ?? true;
+      extra.rts = t0.rts ?? true;
+    }
+    const ui = makeSessionUi(info, extra);
+    if (opts?.view) ui.view = { ...ui.view, ...opts.view };
+    useApp.getState().addSession(ui, { activate: true });
+    return id;
+  } finally {
+    done();
   }
-  const ui = makeSessionUi(info, extra);
-  if (opts?.view) ui.view = { ...ui.view, ...opts.view };
-  useApp.getState().addSession(ui, { activate: true });
-  return id;
 }
 
 function stopJobs(id: SessionId) {
@@ -118,6 +124,7 @@ export async function reconnect(id: SessionId, config?: SessionConfig): Promise<
   stopJobs(id);
   if (old.info.state !== "closed" && old.info.state !== "error") await api.closeSession(id).catch(() => {});
   app.patchSession(id, (s) => ({ info: { ...s.info, state: "connecting" }, lastError: null }));
+  const done = beginLocalOpen();
   try {
     const newId = await api.openSession(cfg);
     const info = await infoFor(newId, cfg);
@@ -134,6 +141,7 @@ export async function reconnect(id: SessionId, config?: SessionConfig): Promise<
     });
     useApp.getState().addSession(ui, { replace: id, activate: useApp.getState().activeSessionId === id });
     moveSendPrefs(id, newId);
+    useMcp.getState().moveAiMark(id, newId);
     frames.drop(id);
     forgetSession(id);
     return newId;
@@ -143,6 +151,8 @@ export async function reconnect(id: SessionId, config?: SessionConfig): Promise<
       lastError: isCoreError(e) ? { code: e.code, message: e.message } : { code: "other", message: String(e) },
     }));
     return null;
+  } finally {
+    done();
   }
 }
 

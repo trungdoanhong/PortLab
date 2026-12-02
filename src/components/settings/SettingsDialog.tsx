@@ -1,4 +1,4 @@
-// Settings dialog: appearance, log defaults, updates, plugins, about.
+// Settings dialog: appearance, log defaults, updates, plugins, AI control (MCP), about.
 import { useEffect, useState, type ReactNode } from "react";
 import { create } from "zustand";
 import {
@@ -10,6 +10,7 @@ import {
   IconInfoCircle,
   IconPuzzle,
   IconRefresh,
+  IconSparkles,
   IconTerminal2,
 } from "@tabler/icons-react";
 import { api, isTauri, type AppInfo, type AppSettings, type Framing, type PluginInfo, type TimestampMode, type ViewMode } from "../../api";
@@ -21,12 +22,13 @@ import { Segmented, Select, Switch, type SelectOption } from "../../panels/ui/co
 import { errorText } from "../../panels/ui/errors";
 import { notify } from "../../panels/ui/notice";
 import { checkForUpdate, installUpdate, type CheckResult } from "./updater";
+import { McpSettingsSection } from "../mcp/McpSettings";
 import "../../panels/ui/ui.css";
 import "./settings.css";
 
 export const REPO_URL = "https://github.com/trungdoanhong/PortLab";
 
-type Section = "general" | "log" | "updates" | "plugins" | "about";
+type Section = "general" | "log" | "updates" | "plugins" | "mcp" | "about";
 
 export const useSettingsDialog = create<{ open: boolean; section: Section; setOpen(v: boolean, section?: Section): void }>()((set) => ({
   open: false,
@@ -61,6 +63,7 @@ export function SettingsDialog() {
     { id: "log", label: t("settings.nav.log"), icon: <IconTerminal2 size={15} /> },
     { id: "updates", label: t("settings.nav.updates"), icon: <IconDownload size={15} /> },
     { id: "plugins", label: t("settings.nav.plugins"), icon: <IconPuzzle size={15} /> },
+    { id: "mcp", label: t("settings.nav.mcp"), icon: <IconSparkles size={15} /> },
     { id: "about", label: t("settings.nav.about"), icon: <IconInfoCircle size={15} /> },
   ];
   return (
@@ -79,6 +82,7 @@ export function SettingsDialog() {
           {section === "log" && <LogSection />}
           {section === "updates" && <UpdatesSection />}
           {section === "plugins" && <PluginsSection />}
+          {section === "mcp" && <McpSettingsSection />}
           {section === "about" && <AboutSection />}
         </div>
       </div>

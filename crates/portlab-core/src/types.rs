@@ -688,6 +688,16 @@ pub struct AppSettings {
     /// Last opened workspace file, restored on start.
     #[serde(default)]
     pub last_workspace: Option<String>,
+    /// Let AI assistants control PortLab through the built-in MCP server
+    /// (http://127.0.0.1:<mcp_port>/mcp, bearer token). Off by default.
+    #[serde(default)]
+    pub mcp_enabled: bool,
+    #[serde(default = "default_mcp_port")]
+    pub mcp_port: u16,
+}
+pub const DEFAULT_MCP_PORT: u16 = 47820;
+fn default_mcp_port() -> u16 {
+    DEFAULT_MCP_PORT
 }
 fn default_lang() -> String {
     "en".into()
@@ -713,6 +723,8 @@ impl Default for AppSettings {
             check_updates: true,
             font_size: default_font_size(),
             last_workspace: None,
+            mcp_enabled: false,
+            mcp_port: DEFAULT_MCP_PORT,
         }
     }
 }

@@ -12,6 +12,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   checkUpdates: true,
   fontSize: 13,
   lastWorkspace: null,
+  mcpEnabled: false,
+  mcpPort: 47820,
 };
 
 export function applySettings(s: AppSettings) {

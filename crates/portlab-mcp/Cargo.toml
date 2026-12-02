@@ -1,0 +1,59 @@
+[package]
+name = "portlab-mcp"
+description = "PortLab MCP server: lets AI assistants operate PortLab over the Model Context Protocol"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[lib]
+name = "portlab_mcp"
+path = "src/lib.rs"
+
+[[bin]]
+name = "portlab-mcp"
+path = "src/main.rs"
+
+[dependencies]
+portlab-core.workspace = true
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+base64.workspace = true
+parking_lot.workspace = true
+# Official Rust MCP SDK. The HTTP client only ever talks to 127.0.0.1, so no TLS
+# backend is compiled in (no OpenSSL, no rustls).
+rmcp = { version = "3.12", default-features = false, features = [
+    "base64",
+    "macros",
+    "server",
+    "schemars",
+    "client",
+    "transport-io",
+    "transport-streamable-http-server",
+    "transport-streamable-http-client-reqwest",
+] }
+schemars = "1"
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+tokio-util = "0.7"
+dirs = "6"
+getrandom = "0.3"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+# Inside the app, tauri-plugin-updater turns on reqwest's `rustls-no-provider`; reqwest
+# then panics when a client is built unless a rustls crypto provider is installed.
+# Same provider (ring) as the updater, so no extra code in the app.
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }
+
+[dev-dependencies]
+tempfile = "3"
+reqwest = { version = "0.13", default-features = false }
