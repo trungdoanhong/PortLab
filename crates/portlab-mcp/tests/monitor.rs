@@ -34,11 +34,14 @@ fn pty() -> (RawFd, RawFd, String) {
         )
     };
     assert_eq!(rc, 0);
-    // SAFETY: valid tty fd; static buffer copied at once.
+    // SAFETY: valid tty fd; buf is valid for its length.
     let path = unsafe {
-        CStr::from_ptr(libc::ttyname(s))
-            .to_string_lossy()
-            .into_owned()
+        // ttyname_r, not ttyname: ttyname uses a static buffer (glibc), so two
+        // threads creating PTYs at once can get each other's path.
+        let mut buf = [0 as libc::c_char; 256];
+        let rc = libc::ttyname_r(s, buf.as_mut_ptr(), buf.len());
+        assert_eq!(rc, 0, "ttyname_r failed");
+        CStr::from_ptr(buf.as_ptr()).to_string_lossy().into_owned()
     };
     raw(m);
     raw(s);

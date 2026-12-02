@@ -63,13 +63,16 @@ pub fn open() -> Result<Pty> {
         }
     }
 
-    // SAFETY: ttyname returns a pointer to static storage or null; we copy it at once.
+    // SAFETY: buf is valid for its length; ttyname_r NUL-terminates on success.
     let path = unsafe {
-        let p = libc::ttyname(slave.as_raw_fd());
-        if p.is_null() {
-            bail!("ttyname failed: {}", io::Error::last_os_error());
+        // ttyname_r, not ttyname: ttyname uses a static buffer (glibc), so two
+        // threads creating PTYs at once can get each other's path.
+        let mut buf = [0 as libc::c_char; 256];
+        let rc = libc::ttyname_r(slave.as_raw_fd(), buf.as_mut_ptr(), buf.len());
+        if rc != 0 {
+            bail!("ttyname_r failed: {}", io::Error::from_raw_os_error(rc));
         }
-        CStr::from_ptr(p).to_string_lossy().into_owned()
+        CStr::from_ptr(buf.as_ptr()).to_string_lossy().into_owned()
     };
     Ok(Pty {
         master,

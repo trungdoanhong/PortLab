@@ -35,11 +35,14 @@ impl Pty {
             )
         };
         assert_eq!(rc, 0, "openpty failed: {}", std::io::Error::last_os_error());
-        // SAFETY: slave is a valid tty fd; ttyname returns a static buffer we copy at once.
+        // SAFETY: slave is a valid tty fd; buf is valid for its length.
         let path = unsafe {
-            let p = libc::ttyname(slave);
-            assert!(!p.is_null(), "ttyname failed");
-            CStr::from_ptr(p).to_string_lossy().into_owned()
+            // ttyname_r, not ttyname: ttyname uses a static buffer (glibc), so two
+            // threads creating PTYs at once can get each other's path.
+            let mut buf = [0 as libc::c_char; 256];
+            let rc = libc::ttyname_r(slave, buf.as_mut_ptr(), buf.len());
+            assert_eq!(rc, 0, "ttyname_r failed");
+            CStr::from_ptr(buf.as_ptr()).to_string_lossy().into_owned()
         };
         // Raw mode on both ends: no echo, no CR/LF translation, 8-bit clean.
         for fd in [master, slave] {
