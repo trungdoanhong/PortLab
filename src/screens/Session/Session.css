@@ -259,3 +259,74 @@
 @media (max-width: 900px) {
   .sess-vport-path { max-width: 160px; }
 }
+
+/* ── port shares ── */
+/* The meta (line settings) gives way before the chip. */
+.sess-state:has(.sess-share) .sess-meta { flex-shrink: 100; }
+.sess-share {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 1 auto;
+  gap: 2px;
+  min-width: 0;
+  height: 22px;
+  padding: 0 4px 0 0;
+  border: 0.5px solid var(--border-strong);
+  border-radius: 11px;
+  background: var(--bg);
+  color: var(--text-2);
+  font-size: var(--font-size-xs);
+}
+.sess-share > * { flex: none; }
+.sess-share > .sess-share-main { flex: 0 1 auto; min-width: 7ch; overflow: hidden; }
+.sess-share-main, .sess-share-net {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  height: 100%;
+  padding: 0 2px 0 8px;
+  border: 0;
+  border-radius: 11px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--font-size-xs);
+  cursor: pointer;
+}
+.sess-share-net { padding: 0 2px; flex: none; color: var(--purple); font-weight: 600; white-space: nowrap; }
+.sess-share-main:hover .sess-share-local, .sess-share-net:hover { text-decoration: underline; }
+.sess-share-icon { flex: none; color: var(--text-3); }
+.sess-share-local { min-width: 0; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--teal); font-weight: 600; }
+.sess-share-sep { flex: none; color: var(--text-3); }
+.sess-share-count { color: var(--text-2); font-family: var(--font-ui); font-weight: 400; }
+.sess-share-copy.pl-iconbtn { flex: none; width: 20px; height: 20px; color: var(--text-3); }
+.sess-share-copy.pl-iconbtn:hover { color: var(--text); }
+.sess-share-rfc {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  height: 16px;
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: var(--warning-bg);
+  color: var(--warning);
+  font-size: 10px;
+  font-weight: 600;
+  vertical-align: middle;
+}
+.sess-share-pop { width: 360px; }
+.sess-share-pop .sess-mon-sides li { align-items: center; }
+.sess-share-peer { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sess-share-dot.dot-accent { background: var(--accent); }
+.sess-share-dot.dot-purple { background: var(--purple); }
+.sess-share-dot.dot-pink { background: var(--pink); }
+.sess-share-dot.dot-warning { background: var(--warning); }
+.sess-share-addr { display: grid; grid-template-columns: 110px minmax(0, 1fr); align-items: center; gap: var(--gap-sm); font-size: var(--font-size-sm); }
+.sess-share-addr .sess-mon-code { min-height: 26px; }
+.sess-share-addr-k { color: var(--text-2); }
+
+@media (max-width: 900px) {
+  .sess-share-local { max-width: 110px; }
+}

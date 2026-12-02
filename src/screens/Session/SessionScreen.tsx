@@ -6,6 +6,7 @@ import {
   IconFileExport,
   IconPlugConnected,
   IconPlugX,
+  IconPower,
   IconRecordMail,
   IconSearch,
   IconSettings,
@@ -24,6 +25,8 @@ import { Menu, Popover } from "../../components/common/Popover";
 import { PanelHost } from "../../panels/PanelHost";
 import { SessionSettings } from "./SessionSettings";
 import { MonitorChips } from "./MonitorChips";
+import { ShareChips } from "./ShareChips";
+import { toggleSessionStartup } from "../../store/startup";
 import "./Session.css";
 
 type Translate = ReturnType<typeof useT>;
@@ -42,6 +45,11 @@ function transportMeta(tr: TransportConfig, t: Translate): string {
       return `${tr.device.port} · ${tr.device.baud} ${serialShort(tr.device.dataBits, tr.device.parity, tr.device.stopBits)}`;
     case "serialTap":
       return `${tr.a.port} + ${tr.b.port} · ${tr.a.baud} ${serialShort(tr.a.dataBits, tr.a.parity, tr.a.stopBits)}`;
+    // Shares: the header chip shows both ends; the meta only adds the line settings.
+    case "serialShare":
+      return `${tr.device.baud} ${serialShort(tr.device.dataBits, tr.device.parity, tr.device.stopBits)}`;
+    case "virtualShare":
+      return tr.line ? `${tr.line.baud} ${serialShort(tr.line.dataBits, tr.line.parity, tr.line.stopBits)}` : "";
   }
 }
 
@@ -93,6 +101,7 @@ function Header({ s }: { s: SessionUi }) {
           </span>
         )}
         <MonitorChips s={s} />
+        <ShareChips s={s} />
         {tr.type === "tcpServer" && (
           <button ref={peersRef} type="button" className="sess-peers-chip" onClick={() => setPop(pop === "peers" ? null : "peers")}>
             <IconUsers size={13} aria-hidden />
@@ -185,6 +194,15 @@ function Header({ s }: { s: SessionUi }) {
           s.fileLog
             ? { id: "stoplog", label: t("header.stopFileLog"), icon: <IconRecordMail size={15} />, onSelect: () => void stopFileLog(id) }
             : { id: "startlog", label: t("header.startFileLog"), icon: <IconRecordMail size={15} />, onSelect: () => void startFileLog(id) },
+          "separator",
+          {
+            id: "startup",
+            label: t("startup.menu"),
+            icon: <IconPower size={15} />,
+            checked: !!s.info.startupId,
+            checkbox: true,
+            onSelect: () => void toggleSessionStartup(id),
+          },
         ]}
       />
       <Popover open={pop === "settings"} anchor={gearRef.current} align="end" onClose={() => setPop(null)} label={t("header.sessionSettings")} autoFocus={false}>

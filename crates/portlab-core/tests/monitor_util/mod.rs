@@ -54,6 +54,12 @@ impl Pty {
         }
     }
 
+    /// The slave fd the test still holds (-1 after `close_slave`); lets a test read
+    /// the termios the session applied to the "device".
+    pub fn slave_fd(&self) -> RawFd {
+        self.slave
+    }
+
     /// Once the session has opened the slave, the test only needs the master.
     pub fn close_slave(&mut self) {
         if self.slave >= 0 {

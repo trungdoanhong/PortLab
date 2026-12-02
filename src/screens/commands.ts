@@ -18,6 +18,7 @@ import { t } from "../i18n";
 import { hasCommand, runCommand } from "../lib/palette";
 import { isMac, shortcut } from "../components/common/controls";
 import { useStart } from "./Start/startStore";
+import { openSettings } from "../components/settings/SettingsDialog";
 
 function active() {
   const id = activeId();
@@ -52,6 +53,35 @@ export function registerCoreCommands(): () => void {
         useStart.getState().set({ tab: "monitor", error: null });
         useApp.getState().showStart();
       },
+    },
+    {
+      id: "session.shareCom",
+      title: t("share.cmd.com"),
+      group: gConn,
+      keywords: ["share", "ser2net", "serial over network", "tcp", "rfc2217", "remote", "chia se", "mang", "com"],
+      run: () => {
+        useStart.getState().set({ tab: "share", error: null });
+        useStart.getState().setShare({ mode: "com" });
+        useApp.getState().showStart();
+      },
+    },
+    {
+      id: "session.shareVirtual",
+      title: t("share.cmd.virtual"),
+      group: gConn,
+      keywords: ["virtual com", "virtual serial", "device server", "moxa", "usr", "rfc2217", "com ao", "cong ao", "tcp"],
+      run: () => {
+        useStart.getState().set({ tab: "share", error: null });
+        useStart.getState().setShare({ mode: "virtual" });
+        useApp.getState().showStart();
+      },
+    },
+    {
+      id: "settings.startup",
+      title: t("startup.cmd"),
+      group: gConn,
+      keywords: ["startup", "autostart", "auto start", "boot", "launch", "khoi dong", "tu chay"],
+      run: () => openSettings("startup"),
     },
     {
       id: "session.disconnect",

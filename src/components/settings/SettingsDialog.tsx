@@ -1,4 +1,4 @@
-// Settings dialog: appearance, log defaults, updates, plugins, AI control (MCP), about.
+// Settings dialog: appearance, log defaults, startup sessions, updates, plugins, AI control (MCP), about.
 import { useEffect, useState, type ReactNode } from "react";
 import { create } from "zustand";
 import {
@@ -8,6 +8,7 @@ import {
   IconDownload,
   IconFolderOpen,
   IconInfoCircle,
+  IconPower,
   IconPuzzle,
   IconRefresh,
   IconSparkles,
@@ -23,12 +24,13 @@ import { errorText } from "../../panels/ui/errors";
 import { notify } from "../../panels/ui/notice";
 import { checkForUpdate, installUpdate, type CheckResult } from "./updater";
 import { McpSettingsSection } from "../mcp/McpSettings";
+import { StartupSection } from "./StartupSection";
 import "../../panels/ui/ui.css";
 import "./settings.css";
 
 export const REPO_URL = "https://github.com/trungdoanhong/PortLab";
 
-type Section = "general" | "log" | "updates" | "plugins" | "mcp" | "about";
+type Section = "general" | "log" | "startup" | "updates" | "plugins" | "mcp" | "about";
 
 export const useSettingsDialog = create<{ open: boolean; section: Section; setOpen(v: boolean, section?: Section): void }>()((set) => ({
   open: false,
@@ -61,6 +63,7 @@ export function SettingsDialog() {
   const nav: { id: Section; label: string; icon: ReactNode }[] = [
     { id: "general", label: t("settings.nav.general"), icon: <IconAdjustments size={15} /> },
     { id: "log", label: t("settings.nav.log"), icon: <IconTerminal2 size={15} /> },
+    { id: "startup", label: t("startup.nav"), icon: <IconPower size={15} /> },
     { id: "updates", label: t("settings.nav.updates"), icon: <IconDownload size={15} /> },
     { id: "plugins", label: t("settings.nav.plugins"), icon: <IconPuzzle size={15} /> },
     { id: "mcp", label: t("settings.nav.mcp"), icon: <IconSparkles size={15} /> },
@@ -80,6 +83,7 @@ export function SettingsDialog() {
         <div className="pp-settings-page">
           {section === "general" && <GeneralSection />}
           {section === "log" && <LogSection />}
+          {section === "startup" && <StartupSection />}
           {section === "updates" && <UpdatesSection />}
           {section === "plugins" && <PluginsSection />}
           {section === "mcp" && <McpSettingsSection />}

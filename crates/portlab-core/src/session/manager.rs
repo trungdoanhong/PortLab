@@ -67,22 +67,15 @@ fn short_port(port: &str) -> String {
     p.strip_prefix("/dev/").unwrap_or(p).to_string()
 }
 
-/// The virtual port a unix serial proxy will publish (its symlink path).
-fn proxy_link(c: &SerialProxyConfig) -> Option<String> {
-    if cfg!(not(unix)) {
-        return None;
-    }
-    Some(
-        c.virtual_port
-            .as_deref()
-            .map(str::trim)
-            .filter(|v| !v.is_empty())
-            .map(str::to_string)
-            .unwrap_or_else(|| transport::default_virtual_port(&c.device.port)),
-    )
+/// True when two TCP listening addresses would collide (same port, and the same
+/// host or one of them listening on every interface).
+fn listen_conflict(a: &(String, u16), b: &(String, u16)) -> bool {
+    let any = |h: &str| matches!(h, "0.0.0.0" | "::" | "[::]");
+    a.1 != 0 && a.1 == b.1 && (a.0 == b.0 || any(&a.0) || any(&b.0))
 }
 
-fn default_name(t: &TransportConfig) -> String {
+/// Name a session gets when the user did not give one.
+pub(crate) fn default_name(t: &TransportConfig) -> String {
     match t {
         TransportConfig::Serial(c) => short_port(&c.port),
         TransportConfig::SerialProxy(c) => format!("Monitor {}", short_port(&c.device.port)),
@@ -92,6 +85,24 @@ fn default_name(t: &TransportConfig) -> String {
         TransportConfig::TcpClient(c) => format!("{}:{}", c.host.trim(), c.port),
         TransportConfig::TcpServer(c) => format!("TCP server :{}", c.port),
         TransportConfig::Udp(c) => format!("UDP :{}", c.local_port),
+        TransportConfig::SerialShare(c) => match &c.net {
+            ShareNet::TcpServer { port, .. } => {
+                format!("Share {} → :{port}", short_port(&c.device.port))
+            }
+            ShareNet::TcpClient { host, port, .. } => {
+                format!(
+                    "Share {} → {}:{port}",
+                    short_port(&c.device.port),
+                    host.trim()
+                )
+            }
+        },
+        TransportConfig::VirtualShare(c) => match &c.net {
+            ShareNet::TcpServer { port, .. } => format!("Virtual port ← :{port}"),
+            ShareNet::TcpClient { host, port, .. } => {
+                format!("Virtual port ← {}:{port}", host.trim())
+            }
+        },
     }
 }
 
@@ -143,14 +154,26 @@ impl SessionManager {
     }
 
     /// Fails with `PortBusy` if one of the ports `t` needs is open in another session
-    /// or being opened. Keys of unix proxy virtual ports are reserved too (two proxies
-    /// cannot publish the same path).
+    /// or being opened. Keys of unix virtual ports (proxy / virtual share symlinks) are
+    /// reserved too (two sessions cannot publish the same path), and so are TCP
+    /// listening ports of other sessions (`AddressInUse`).
     fn reserve_ports(&self, t: &TransportConfig) -> Result<PortReservation<'_>> {
         let mut ports = transport::ports_used(t);
-        let link = match t {
-            TransportConfig::SerialProxy(c) => proxy_link(c),
-            _ => None,
-        };
+        let link = transport::virtual_link(t);
+        if let Some(listen) = transport::tcp_listen(t) {
+            let other = self.sessions.read().values().find_map(|s| {
+                let m = s.meta.lock();
+                transport::tcp_listen(&m.config.transport)
+                    .is_some_and(|l| listen_conflict(&l, &listen))
+                    .then_some(s.id)
+            });
+            if let Some(id) = other {
+                return Err(Error::new(
+                    ErrorCode::AddressInUse,
+                    format!("TCP port {} is already used by session {id}", listen.1),
+                ));
+            }
+        }
         let mut opening = self.opening_ports.lock();
         for port in &ports {
             if let Some(id) = self.session_using_port(port) {
@@ -164,12 +187,9 @@ impl SessionManager {
             let key = port_key(link);
             let other = self.sessions.read().values().find_map(|s| {
                 let m = s.meta.lock();
-                match &m.config.transport {
-                    TransportConfig::SerialProxy(c) => proxy_link(c)
-                        .is_some_and(|l| port_key(&l) == key)
-                        .then_some(s.id),
-                    _ => None,
-                }
+                transport::virtual_link(&m.config.transport)
+                    .is_some_and(|l| port_key(&l) == key)
+                    .then_some(s.id)
             });
             if let Some(id) = other {
                 return Err(Error::new(
@@ -206,6 +226,16 @@ impl SessionManager {
     /// reported via `Event::State`. Config errors (bad port name, port busy on
     /// first open, address in use) are returned directly as Err.
     pub async fn open(&self, cfg: SessionConfig) -> Result<SessionId> {
+        self.open_tagged(cfg, None).await
+    }
+
+    /// [`Self::open`] for a session opened from a startup entry: `startup_id` is set
+    /// before the first event, so `SessionInfo.startup_id` is visible right away.
+    pub async fn open_tagged(
+        &self,
+        cfg: SessionConfig,
+        startup_id: Option<String>,
+    ) -> Result<SessionId> {
         transport::validate(&cfg.transport)?;
         let _reservation = self.reserve_ports(&cfg.transport)?;
 
@@ -219,13 +249,23 @@ impl SessionManager {
             match &mut cfg.transport {
                 TransportConfig::TcpServer(c) if c.port == 0 => c.port = port,
                 TransportConfig::Udp(c) if c.local_port == 0 => c.local_port = port,
+                TransportConfig::SerialShare(SerialShareConfig {
+                    net: ShareNet::TcpServer { port: p, .. },
+                    ..
+                })
+                | TransportConfig::VirtualShare(VirtualShareConfig {
+                    net: ShareNet::TcpServer { port: p, .. },
+                    ..
+                }) if *p == 0 => *p = port,
                 _ => {}
             }
         }
-        if let (Some(vp), TransportConfig::SerialProxy(c)) =
-            (info.virtual_port.clone(), &mut cfg.transport)
-        {
-            c.virtual_port = Some(vp);
+        if let Some(vp) = info.virtual_port.clone() {
+            match &mut cfg.transport {
+                TransportConfig::SerialProxy(c) => c.virtual_port = Some(vp),
+                TransportConfig::VirtualShare(c) => c.virtual_port = Some(vp),
+                _ => {}
+            }
         }
         let name = cfg
             .name
@@ -242,6 +282,7 @@ impl SessionManager {
             config: cfg,
             state,
             peers: info.peers.clone(),
+            startup_id,
         };
         {
             // Under the write lock (no await): anyone reacting to the first State
@@ -300,6 +341,30 @@ impl SessionManager {
 
     pub fn info(&self, id: SessionId) -> Option<SessionInfo> {
         self.get(id).ok().map(|s| s.info())
+    }
+
+    /// Links (or with None unlinks) a live session to a startup entry.
+    pub fn set_startup_id(&self, id: SessionId, startup_id: Option<String>) -> Result<()> {
+        self.get(id)?.meta.lock().startup_id = startup_id;
+        Ok(())
+    }
+
+    /// Unlinks every live session from the startup entry `startup_id`.
+    pub fn clear_startup_id(&self, startup_id: &str) {
+        for s in self.sessions.read().values() {
+            let mut m = s.meta.lock();
+            if m.startup_id.as_deref() == Some(startup_id) {
+                m.startup_id = None;
+            }
+        }
+    }
+
+    /// The live session opened from / linked to the startup entry `startup_id`.
+    pub fn session_with_startup_id(&self, startup_id: &str) -> Option<SessionId> {
+        self.sessions
+            .read()
+            .values()
+            .find_map(|s| (s.meta.lock().startup_id.as_deref() == Some(startup_id)).then_some(s.id))
     }
 
     pub fn rename(&self, id: SessionId, name: String) -> Result<()> {

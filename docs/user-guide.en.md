@@ -25,6 +25,7 @@ Contents
 14. [Troubleshooting by error message](#14-troubleshooting-by-error-message)
 15. [Testing without hardware](#15-testing-without-hardware)
 16. [Monitoring a serial link](#16-monitoring-a-serial-link)
+17. [Sharing a port over the network](#17-sharing-a-port-over-the-network)
 
 ---
 
@@ -387,3 +388,21 @@ Each frame is tagged with its route (`App → Device`, `Device → App`) in two 
 delta timestamps; Find (Ctrl/Cmd+F) can filter by side, and the decoder panel labels the
 side of every frame. Setup steps, wiring diagrams, latency notes and troubleshooting:
 **[monitor.md](monitor.md)**.
+
+## 17. Sharing a port over the network
+
+**Start → Share** carries a serial link over TCP:
+
+- **Share a COM port on the network**: a device on this computer becomes reachable from others —
+  PortLab listens as a TCP server (default port 5000, all networks or this computer only) or
+  connects out to a server. Every client sees what the device sends and can write to it.
+- **Virtual COM port from the network**: PortLab creates a virtual port
+  (`/tmp/portlab-net-<host>-<port>` on macOS/Linux, a com0com pair on Windows) connected to a
+  remote device server (Moxa, USR…) or another PortLab, so programs that only know COM ports
+  can reach it.
+
+Optional **RFC 2217** lets the network side change the baud rate and DTR/RTS. Frames show who
+sent them (`192.168.1.20:51734 → Device`); the send bar picks the device, one client or all
+clients. A TCP server has no password or encryption — prefer *This computer only* with an SSH
+tunnel or VPN. Any session can also **start automatically when PortLab opens** (⋯ menu, or
+Settings → Startup). Full guide: **[sharing.md](sharing.md)**.

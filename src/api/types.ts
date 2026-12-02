@@ -58,7 +58,48 @@ export type TransportConfig =
   | ({ type: "tcpServer" } & TcpServerConfig)
   | ({ type: "udp" } & UdpConfig)
   | ({ type: "serialProxy" } & SerialProxyConfig)
-  | ({ type: "serialTap" } & SerialTapConfig);
+  | ({ type: "serialTap" } & SerialTapConfig)
+  | ({ type: "serialShare" } & SerialShareConfig)
+  | ({ type: "virtualShare" } & VirtualShareConfig);
+
+/** Network side of a port share. */
+export type ShareNet =
+  | { mode: "tcpServer"; bind?: string; port: number; maxClients?: number }
+  | { mode: "tcpClient"; host: string; port: number; reconnectIntervalMs?: number };
+
+/**
+ * Port sharing, COM → network (like ser2net). Raw forwarding both ways. Frames are RX with
+ * `peer` = sender (`localName` for the serial side, "ip:port" for network peers); injected
+ * bytes are TX with `peer` = target. `SessionInfo.peers` = [localName, ...network peers].
+ */
+export interface SerialShareConfig {
+  device: SerialConfig;
+  net: ShareNet;
+  /** RFC 2217: network peers may change baud/format/DTR/RTS. Default false (raw TCP). */
+  rfc2217?: boolean;
+  localName?: string;
+}
+
+/**
+ * Port sharing, network → virtual COM: a virtual port (PTY on macOS/Linux, default
+ * /tmp/portlab-net-<host>-<port>; com0com partner on Windows) connected to `net`.
+ */
+export interface VirtualShareConfig {
+  virtualPort?: string | null;
+  /** Initial line settings shown to the program (`port` unused). */
+  line?: SerialConfig;
+  net: ShareNet;
+  /** RFC 2217 client: forward the program's line settings to the remote. */
+  rfc2217?: boolean;
+  localName?: string;
+}
+
+/** A session PortLab opens by itself on start. */
+export interface StartupSession {
+  id: string;
+  config: SessionConfig;
+  enabled?: boolean;
+}
 
 /**
  * Monitor (man-in-the-middle): program ⇄ virtual port ⇄ PortLab ⇄ real port ⇄ device.
@@ -124,6 +165,8 @@ export interface SessionInfo {
   state: SessionState;
   stats: Stats;
   peers: string[];
+  /** Linked StartupSession id (opened automatically on start). */
+  startupId?: string | null;
 }
 
 export type DataFormat = "ascii" | "hex" | "escaped";

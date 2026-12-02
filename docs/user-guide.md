@@ -25,6 +25,7 @@ Mục lục
 14. [Xử lý sự cố theo thông báo lỗi](#14-xử-lý-sự-cố-theo-thông-báo-lỗi)
 15. [Thử nghiệm không cần phần cứng](#15-thử-nghiệm-không-cần-phần-cứng)
 16. [Giám sát đường truyền nối tiếp](#16-giám-sát-đường-truyền-nối-tiếp)
+17. [Chia sẻ cổng qua mạng](#17-chia-sẻ-cổng-qua-mạng)
 
 ---
 
@@ -384,3 +385,20 @@ Xem [development.md](development.md#virtual-devices-vdev).
 Mỗi khung có nhãn hướng (`App → Device`, `Device → App`) với hai màu và dấu thời gian chênh
 lệch; Tìm (Ctrl/Cmd+F) lọc được theo bên, bảng giải mã ghi rõ bên gửi của từng khung. Các bước
 cài đặt, sơ đồ đấu dây, độ trễ và xử lý sự cố: **[monitor.md](monitor.md#giám-sát-một-đường-truyền-nối-tiếp)**.
+
+## 17. Chia sẻ cổng qua mạng
+
+**Màn hình đầu → Chia sẻ** chuyển một đường truyền nối tiếp qua TCP:
+
+- **Chia sẻ cổng COM lên mạng**: thiết bị trên máy này dùng được từ máy khác — PortLab lắng nghe
+  như máy chủ TCP (mặc định cổng 5000, mọi mạng hoặc chỉ máy này) hoặc kết nối ra một máy chủ. Mọi
+  máy khách thấy dữ liệu thiết bị gửi và ghi được vào nó.
+- **Cổng COM ảo từ mạng**: PortLab tạo một cổng ảo (`/tmp/portlab-net-<host>-<port>` trên
+  macOS/Linux, cặp com0com trên Windows) nối tới bộ chuyển serial–mạng (Moxa, USR…) hoặc một
+  PortLab khác, để chương trình chỉ biết cổng COM dùng được thiết bị đó.
+
+Tùy chọn **RFC 2217** cho phía mạng đổi tốc độ và DTR/RTS. Mỗi khung ghi rõ ai gửi
+(`192.168.1.20:51734 → Device`); thanh gửi chọn thiết bị, một máy khách hay mọi máy khách. Máy chủ
+TCP không có mật khẩu và không mã hóa — nên chọn *Chỉ máy này* kèm đường hầm SSH hoặc VPN. Phiên
+bất kỳ cũng có thể **tự chạy khi mở PortLab** (menu ⋯, hoặc Cài đặt → Khởi động). Hướng dẫn đầy
+đủ: **[sharing.md](sharing.md#chia-sẻ-cổng-nối-tiếp-qua-mạng)**.

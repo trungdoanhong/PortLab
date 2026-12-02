@@ -35,8 +35,21 @@ import {
   monitorSides,
   routeWidth,
   sideFilterOptions,
+  type SideFilter,
 } from "../../lib/monitor";
-import { SearchBar, type SearchState } from "./SearchBar";
+import {
+  matchesShareFilter,
+  shareFilterOptions,
+  shareKind,
+  shareLocalName,
+  shareNetLabel,
+  shareNetPeers,
+  shareRoute,
+  shareRouteWidth,
+  sharePeerColor,
+  SHARE_LOCAL_COLOR,
+} from "../../lib/share";
+import { SearchBar, type SearchState, type SideOption } from "./SearchBar";
 
 const EMPTY: readonly FrameEntry[] = [];
 
@@ -51,11 +64,21 @@ interface RowProps {
   match: 0 | 1 | 2;
   txLabel: string;
   rxLabel: string;
-  /** Monitor sessions: the two side names (stable array) + labels for the route tag. */
-  sides: readonly string[] | null;
+  /** Monitor / share sessions: who sent a frame to whom (stable function) + labels for the tag. */
+  routeOf: RouteFn | null;
   routeCh: number;
   routeLabels: RouteLabels | null;
 }
+
+interface Route {
+  /** Sender; null = injected by the user. */
+  from: string | null;
+  to: string;
+  /** Peer color token (teal, purple, accent…). */
+  color: string | null;
+  injected: boolean;
+}
+type RouteFn = (dir: "tx" | "rx", peer: string | undefined) => Route | null;
 
 interface RouteLabels {
   injected: string;
@@ -74,11 +97,11 @@ const Row = memo(function Row({
   match,
   txLabel,
   rxLabel,
-  sides,
+  routeOf,
   routeCh,
   routeLabels,
 }: RowProps) {
-  const route = sides && routeLabels ? frameRoute(f.dir, f.peer, sides) : null;
+  const route = routeOf && routeLabels ? routeOf(f.dir, f.peer) : null;
   const cls =
     "log-row" +
     (f.dir === "tx" ? " is-tx" : " is-rx") +
@@ -148,13 +171,28 @@ export function LogView({ sessionId }: { sessionId: SessionId }) {
   const view = useApp((s) => s.sessions[sessionId]?.view);
   const state = useApp((s) => s.sessions[sessionId]?.info.state);
   const transport = useApp((s) => s.sessions[sessionId]?.info.config.transport);
+  const peersKey = useApp((s) => s.sessions[sessionId]?.info.peers.join("\u0000") ?? "");
   const monKind = monitorKind(transport);
+  const shKind = shareKind(transport);
   const sideKey = monKind ? (monitorSides(transport) as string[]).join("\u0000") : "";
   const sides = useMemo(() => (sideKey ? sideKey.split("\u0000") : null), [sideKey]);
   const lang = useApp((s) => s.settings?.language ?? "en");
+  // Shares: the local side, the network side's label ("clients" / the remote address) and peers.
+  const shareLocal = shKind ? shareLocalName(transport) : "";
+  const shareNet =
+    shKind && transport && (transport.type === "serialShare" || transport.type === "virtualShare")
+      ? transport.net.mode === "tcpServer"
+        ? t("share.log.clients")
+        : shareNetLabel(transport.net)
+      : "";
+  const sharePeers = useMemo(
+    () => (shKind && peersKey ? shareNetPeers(peersKey.split("\u0000"), shareLocal) : []),
+    [shKind, peersKey, shareLocal],
+  );
+  const routed = !!sides || !!shKind;
   const routeLabels = useMemo<RouteLabels | null>(
     () =>
-      sides
+      routed
         ? {
             injected: t("mon.log.you"),
             sentTitle: (from, to) => t("mon.log.sentTitle", { from, to }),
@@ -162,9 +200,61 @@ export function LogView({ sessionId }: { sessionId: SessionId }) {
           }
         : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sides, lang],
+    [routed, lang],
   );
-  const routeCh = sides && routeLabels ? routeWidth(sides, routeLabels.injected) : 0;
+  const routeOf = useMemo<RouteFn | null>(() => {
+    if (sides) return (dir, peer) => frameRoute(dir, peer, sides);
+    if (shKind) return (dir, peer) => shareRoute(dir, peer, shareLocal, shareNet);
+    return null;
+  }, [sides, shKind, shareLocal, shareNet]);
+  const routeCh = !routeLabels
+    ? 0
+    : sides
+      ? routeWidth(sides, routeLabels.injected)
+      : shareRouteWidth(shareLocal, sharePeers, shareNet, routeLabels.injected);
+
+  // Find-bar side filter: monitors (by side) and shares (local side / network / one peer).
+  const sideOptions = useMemo<SideOption[] | null>(() => {
+    if (sides)
+      return sideFilterOptions(monKind).map((v) => ({
+        value: v,
+        label:
+          v === "side0" || v === "side1"
+            ? t("mon.filter.from", { side: sides[v === "side0" ? 0 : 1] })
+            : v === "injected"
+              ? t("mon.filter.injected")
+              : t("mon.filter.all"),
+        dot: v === "side0" ? "side-0" : v === "side1" ? "side-1" : undefined,
+      }));
+    if (shKind)
+      return shareFilterOptions([shareLocal, ...sharePeers], shareLocal).map((v) => ({
+        value: v,
+        label:
+          v === "local"
+            ? t("mon.filter.from", { side: shareLocal })
+            : v === "network"
+              ? t("share.filter.network")
+              : v === "injected"
+                ? t("mon.filter.injected")
+                : v.startsWith("peer:")
+                  ? t("mon.filter.from", { side: v.slice(5) })
+                  : t("share.filter.all"),
+        dot:
+          v === "local"
+            ? `dot-${SHARE_LOCAL_COLOR}`
+            : v.startsWith("peer:")
+              ? `dot-${sharePeerColor(v.slice(5))}`
+              : undefined,
+      }));
+    return null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sides, monKind, shKind, shareLocal, sharePeers, lang]);
+  const matchSide = (dir: "tx" | "rx", peer: string | undefined, filter: string) =>
+    sides
+      ? matchesSideFilter(dir, peer, filter as SideFilter, sides)
+      : shKind
+        ? matchesShareFilter(dir, peer, filter, shareLocal)
+        : true;
   const highlights = useWorkspace((s) => s.workspace.highlights);
   const fontSize = useApp((s) => s.settings?.fontSize ?? 13);
   const rules = useMemo(() => compileRules(highlights), [highlights]);
@@ -197,14 +287,14 @@ export function LogView({ sessionId }: { sessionId: SessionId }) {
   // ── buffer + visible rows ──
   const buf = frames.get(sessionId) ?? EMPTY;
   // buf mutates in place, so the filtered index is rebuilt on every render tick.
-  const sideFilter = search.open && sides ? (search.side ?? "all") : "all";
+  const sideFilter = search.open && sideOptions ? (search.side ?? "all") : "all";
   let visible: number[] | null = null;
   if (!showTx || sideFilter !== "all") {
     visible = [];
     for (let i = 0; i < buf.length; i++) {
       const f = buf[i];
       if (!showTx && f.dir !== "rx") continue;
-      if (sideFilter !== "all" && !matchesSideFilter(f.dir, f.peer, sideFilter, sides ?? [])) continue;
+      if (sideFilter !== "all" && !matchSide(f.dir, f.peer, sideFilter)) continue;
       visible.push(i);
     }
   }
@@ -365,7 +455,7 @@ export function LogView({ sessionId }: { sessionId: SessionId }) {
     const out: number[] = [];
     for (let i = 0; i < count; i++) {
       const f = frameAt(i);
-      if (!sides && search.dir !== "all" && f.dir !== search.dir) continue;
+      if (!sideOptions && search.dir !== "all" && f.dir !== search.dir) continue;
       if (matcher(ansi ? framePlainText(f) : frameText(f), f.bytes)) out.push(i);
     }
     setMatches(out);
@@ -538,8 +628,7 @@ export function LogView({ sessionId }: { sessionId: SessionId }) {
           total={matches.length}
           current={current}
           invalid={invalidQuery}
-          sides={sides ?? undefined}
-          sideOptions={sides ? sideFilterOptions(monKind) : undefined}
+          sideOptions={sideOptions ?? undefined}
         />
       )}
       <div
@@ -585,7 +674,7 @@ export function LogView({ sessionId }: { sessionId: SessionId }) {
                       match={it.index === currentIdx ? 2 : matchSet.has(it.index) ? 1 : 0}
                       txLabel={t("log.tx")}
                       rxLabel={t("log.rx")}
-                      sides={sides}
+                      routeOf={routeOf}
                       routeCh={routeCh}
                       routeLabels={routeLabels}
                     />

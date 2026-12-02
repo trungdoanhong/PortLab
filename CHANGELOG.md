@@ -9,6 +9,23 @@ the GitHub release notes, so keep the heading format.
 
 ## [Unreleased]
 
+### Added
+
+- **Port sharing**: a fourth tab on the start screen, **Share** (Ctrl/Cmd+K → *Share a COM
+  port…* / *Virtual COM from network…*). *Share a COM port on the network*: expose a real
+  serial port as a TCP server (all networks or this computer only, max clients) or by
+  connecting out to a TCP server, like ser2net. *Virtual COM port from the network*: PortLab
+  creates a virtual port (`/tmp/portlab-net-<host>-<port>` on macOS/Linux, a com0com pair on
+  Windows) connected to a remote device server (Moxa, USR, ESP-Link, another PortLab) or
+  accepting connections. Optional **RFC 2217** so the network side can change the baud rate,
+  format and DTR/RTS; changes appear as notices. Share sessions show every frame's route
+  (`192.168.1.20:51734 → Device`, one color per peer), a header chip with copy buttons for the
+  virtual path and the network address, a send target per peer or all clients, and a Find
+  filter by sender. Guide: [docs/sharing.md](docs/sharing.md).
+- **Startup sessions**: any session (shares, monitors, serial ports…) can open automatically
+  when PortLab starts — tick it when starting a share or in a session's ⋯ menu; manage them in
+  **Settings → Startup**.
+
 ## [1.1.0] - 2026-12-02
 
 First public release with signed automatic updates: future versions install from
@@ -44,7 +61,7 @@ First public release with signed automatic updates: future versions install from
 - **AI control (MCP)**: a built-in [Model Context Protocol](https://modelcontextprotocol.io)
   server lets AI assistants (Claude Desktop, Claude Code, Cursor, VS Code) operate PortLab:
   list ports, open serial/TCP/UDP sessions, `send_and_wait` for replies, read logs with
-  cursors, run scripts, decode frames and more (42 tools). Off by default; turn it on in
+  cursors, run scripts, decode frames and more (46 tools). Off by default; turn it on in
   Settings → AI control (MCP). Streamable HTTP on `127.0.0.1` with a bearer token, plus
   `portlab mcp` (stdio) which drives the running app or runs headless (`--headless`,
   `--connect`). An AI cannot change the MCP settings. Tool calls appear live in the app.

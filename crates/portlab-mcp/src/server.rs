@@ -2,7 +2,8 @@
 
 use crate::params::*;
 use crate::render::{
-    frames_json, port_json, session_json, state_str, text_of, transport_target, MAX_OUTPUT_BYTES,
+    frames_json, port_json, session_json, state_str, text_of, transport_kind, transport_target,
+    MAX_OUTPUT_BYTES,
 };
 use crate::{ActivityFn, McpActivity, VERSION};
 use base64::Engine as _;
@@ -12,9 +13,9 @@ use portlab_core::{
     now_us, AppSettings, AutoResponseRule, BaudDetectRequest, BridgeConfig, DataFormat, DeviceKey,
     Direction, Engine, Error, ErrorCode, Event, Frame, Framing, LogFilter, LogFormat, LogLevel,
     LogQuery, Payload, RepeatRequest, Result as CResult, ScriptRequest, SendFileRequest,
-    SendRequest, SerialConfig, SerialProxyConfig, SerialTapConfig, SessionConfig, SessionId,
-    SessionInfo, SessionState, Target, TcpClientConfig, TcpServerConfig, TransportConfig,
-    UdpConfig,
+    SendRequest, SerialConfig, SerialProxyConfig, SerialShareConfig, SerialTapConfig,
+    SessionConfig, SessionId, SessionInfo, SessionState, ShareNet, StartupSession, Target,
+    TcpClientConfig, TcpServerConfig, TransportConfig, UdpConfig, VirtualShareConfig,
 };
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::tool::ToolCallContext;
@@ -44,6 +45,8 @@ Typical flow:
 5. close_session when done so the port is free for other programs.
 
 Monitor (debug the protocol between a program and a device): open_serial_proxy {device_port, baud} puts PortLab in the middle — the program must then open the returned virtualPort instead of the real port; both directions are forwarded unchanged and logged as rx frames whose peer is the sender (\"App\" or \"Device\"). send / send_and_wait with peer \"Device\" or \"App\" inject bytes into one side. open_serial_tap {a_port, b_port} listens passively with two adapters (read-only).
+
+Port sharing: share_serial_port {port, mode:\"server\", listen_port} exposes a serial device on the network (like ser2net; mode \"client\" connects out to host:remote_port instead). create_virtual_port {mode:\"client\", host, remote_port} creates a virtual serial port connected to a remote device server, so a program that only knows COM ports can use it — the result says which virtualPort the program must open. rfc2217:true lets the other side change baud/format/DTR/RTS (Telnet COM-PORT-OPTION). Frames are rx with peer = the sender (\"Device\"/\"Program\" or the network address). auto_start:true also opens it every time PortLab starts (list_startup_sessions / remove_startup_session manage those).
 
 Data model: every session log is a list of frames {seq, dir, ts, text/hex}. dir is \"tx\" (sent by PortLab) or \"rx\" (received); peer names the remote (TCP server/UDP client address, monitor side). seq increases by 1 per frame and is shared by TX and RX, so it is a reliable cursor.
 Encoding: text shows non-printable bytes escaped (\\r \\n \\xNN); ask for encoding \"hex\" or \"both\" for binary protocols. To send binary use format \"hex\" (\"01 03 00 00 00 0A\") and checksum (e.g. \"crc16_modbus\"); format \"escaped\" understands \\r \\n \\xNN.
@@ -270,12 +273,86 @@ impl PortLabMcp {
         })
     }
 
+    /// Saves the live session `info` as a startup session linked to it. Returns its id.
+    async fn auto_start(&self, info: &SessionInfo) -> CResult<String> {
+        let id = new_startup_id();
+        let entry = StartupSession {
+            id: id.clone(),
+            config: info.config.clone(),
+            enabled: true,
+        };
+        let session = info.id;
+        self.blocking(move |e| e.save_startup_session(entry, Some(session)))
+            .await
+            .map_err(|mut e| {
+                e.message = format!(
+                    "session #{session} is open, but it could not be saved as a startup session: {}",
+                    e.message
+                );
+                e
+            })?;
+        Ok(id)
+    }
+
     fn framing_or_default(&self, f: &Option<FramingArg>) -> CResult<Framing> {
         match f {
             Some(f) => f.to_core(),
             None => Ok(self.engine.get_settings().default_framing),
         }
     }
+}
+
+/// Network side of a share from the tool arguments.
+fn share_net_of(
+    mode: ShareModeArg,
+    listen_port: Option<u16>,
+    bind: Option<String>,
+    host: Option<String>,
+    remote_port: Option<u16>,
+) -> CResult<ShareNet> {
+    match mode {
+        ShareModeArg::Server => Ok(ShareNet::TcpServer {
+            bind: bind
+                .map(|b| b.trim().to_string())
+                .filter(|b| !b.is_empty())
+                .unwrap_or_else(|| "0.0.0.0".into()),
+            port: listen_port.unwrap_or(0),
+            max_clients: 8,
+        }),
+        ShareModeArg::Client => {
+            let host = host
+                .map(|h| h.trim().to_string())
+                .filter(|h| !h.is_empty())
+                .ok_or_else(|| Error::invalid_input("host is required for mode \"client\""))?;
+            let port = remote_port.filter(|p| *p != 0).ok_or_else(|| {
+                Error::invalid_input("remote_port is required for mode \"client\"")
+            })?;
+            Ok(ShareNet::TcpClient {
+                host,
+                port,
+                reconnect_interval_ms: 2000,
+            })
+        }
+    }
+}
+
+/// UUID-like random id for a startup entry.
+fn new_startup_id() -> String {
+    let mut b = [0u8; 16];
+    if getrandom::fill(&mut b).is_err() {
+        b[..8].copy_from_slice(&now_us().to_le_bytes());
+    }
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    let h: String = b.iter().map(|x| format!("{x:02x}")).collect();
+    format!(
+        "{}-{}-{}-{}-{}",
+        &h[0..8],
+        &h[8..12],
+        &h[12..16],
+        &h[16..20],
+        &h[20..32]
+    )
 }
 
 /// The session's own spelling of `peer` (monitor side names match case-insensitively
@@ -926,6 +1003,215 @@ impl PortLabMcp {
         }
         .await;
         self.finish("open_serial_tap", None, res)
+    }
+
+    #[tool(
+        description = "Share a serial port on the network (like ser2net). mode \"server\": PortLab listens on listen_port and every TCP client gets the device's data; data from any client goes to the device. mode \"client\": PortLab connects to host:remote_port (e.g. a remote PortLab or server) and reconnects automatically. rfc2217:true lets clients change baud, format and DTR/RTS (RFC 2217, e.g. pyserial \"rfc2217://host:port\"). Frames are rx with peer \"Device\" or the client address. auto_start:true opens it again whenever PortLab starts."
+    )]
+    async fn share_serial_port(
+        &self,
+        Parameters(p): Parameters<ShareSerialPortArgs>,
+    ) -> CallToolResult {
+        let res = async {
+            let device = self
+                .monitor_serial(&p.port, p.baud, p.data_bits, p.parity, p.stop_bits, p.flow)
+                .await?;
+            let net = share_net_of(p.mode, p.listen_port, p.bind, p.host, p.remote_port)?;
+            let rfc2217 = p.rfc2217.unwrap_or(false);
+            let framing = self.framing_or_default(&None)?;
+            let mut out = self
+                .open(SessionConfig {
+                    name: p.name,
+                    transport: TransportConfig::SerialShare(SerialShareConfig {
+                        device,
+                        net,
+                        rfc2217,
+                        local_name: "Device".into(),
+                    }),
+                    framing,
+                })
+                .await?;
+            let info = out.session.and_then(|id| self.engine.sessions.info(id));
+            if let Some(info) = &info {
+                let proto = if rfc2217 { "RFC 2217" } else { "raw TCP" };
+                let mut extra = serde_json::Map::new();
+                if let TransportConfig::SerialShare(c) = &info.config.transport {
+                    match &c.net {
+                        ShareNet::TcpServer { bind, port, .. } => {
+                            out.summary = format!(
+                                "{} — {} is shared on {bind}:{port} ({proto}); other computers connect to this computer's address, port {port}",
+                                out.summary,
+                                p.port.trim()
+                            );
+                            extra.insert("listenPort".into(), json!(port));
+                        }
+                        ShareNet::TcpClient { host, port, .. } => {
+                            out.summary = format!(
+                                "{} — {} is shared by connecting to {host}:{port} ({proto})",
+                                out.summary,
+                                p.port.trim()
+                            );
+                            extra.insert("remote".into(), json!(format!("{host}:{port}")));
+                        }
+                    }
+                }
+                if p.auto_start.unwrap_or(false) {
+                    let id = self.auto_start(info).await?;
+                    out.summary = format!("{}; opens automatically when PortLab starts", out.summary);
+                    extra.insert("startupId".into(), json!(id));
+                }
+                if let Value::Object(m) = &mut out.data {
+                    m.extend(extra);
+                }
+            }
+            Ok(out)
+        }
+        .await;
+        self.finish("share_serial_port", None, res)
+    }
+
+    #[tool(
+        description = "Create a virtual serial port connected to the network, so a program that only knows COM ports can reach a remote device. mode \"client\": connect to a serial device server at host:remote_port; mode \"server\": wait for it to connect to listen_port. The result's virtualPort is the port the program must open (macOS/Linux: a /tmp path; Windows: needs a com0com pair, pass PortLab's end as virtual_port). rfc2217:true sends the baud/format the program sets to the remote serial port. Frames are rx with peer \"Program\" or the network address. auto_start:true creates it again whenever PortLab starts."
+    )]
+    async fn create_virtual_port(
+        &self,
+        Parameters(p): Parameters<CreateVirtualPortArgs>,
+    ) -> CallToolResult {
+        let res = async {
+            let net = share_net_of(p.mode, p.listen_port, None, p.host, p.remote_port)?;
+            let rfc2217 = p.rfc2217.unwrap_or(false);
+            let baud = p.baud.unwrap_or(115_200);
+            if baud == 0 {
+                return Err(Error::invalid_input("baud must be > 0"));
+            }
+            let framing = self.framing_or_default(&None)?;
+            let mut out = self
+                .open(SessionConfig {
+                    name: p.name,
+                    transport: TransportConfig::VirtualShare(VirtualShareConfig {
+                        virtual_port: p.virtual_port.filter(|v| !v.trim().is_empty()),
+                        line: SerialConfig {
+                            port: String::new(),
+                            baud,
+                            data_bits: 8,
+                            parity: Default::default(),
+                            stop_bits: 1,
+                            flow: Default::default(),
+                            dtr: None,
+                            rts: None,
+                        },
+                        net,
+                        rfc2217,
+                        local_name: "Program".into(),
+                    }),
+                    framing,
+                })
+                .await?;
+            let info = out.session.and_then(|id| self.engine.sessions.info(id));
+            if let Some(info) = &info {
+                let mut extra = serde_json::Map::new();
+                if let TransportConfig::VirtualShare(c) = &info.config.transport {
+                    let vp = c.virtual_port.clone().unwrap_or_default();
+                    let net = match &c.net {
+                        ShareNet::TcpServer { port, .. } => {
+                            extra.insert("listenPort".into(), json!(port));
+                            format!("waiting for a connection on port {port}")
+                        }
+                        ShareNet::TcpClient { host, port, .. } => {
+                            format!("connected to {host}:{port}")
+                        }
+                    };
+                    out.summary = format!(
+                        "{} — programs must open {vp} ({net}{})",
+                        out.summary,
+                        if rfc2217 { ", RFC 2217" } else { "" }
+                    );
+                    extra.insert("virtualPort".into(), json!(vp));
+                }
+                if p.auto_start.unwrap_or(false) {
+                    let id = self.auto_start(info).await?;
+                    out.summary =
+                        format!("{}; created automatically when PortLab starts", out.summary);
+                    extra.insert("startupId".into(), json!(id));
+                }
+                if let Value::Object(m) = &mut out.data {
+                    m.extend(extra);
+                }
+            }
+            Ok(out)
+        }
+        .await;
+        self.finish("create_virtual_port", None, res)
+    }
+
+    #[tool(
+        description = "List the sessions PortLab opens automatically when it starts (shares, virtual ports, monitors…), with whether each is enabled and which open session belongs to it.",
+        annotations(read_only_hint = true)
+    )]
+    async fn list_startup_sessions(&self) -> CallToolResult {
+        let entries = self.engine.list_startup_sessions();
+        let list: Vec<Value> = entries
+            .iter()
+            .map(|e| {
+                let mut v = json!({
+                    "id": e.id,
+                    "name": e.config.name.clone().unwrap_or_else(|| transport_target(&e.config.transport)),
+                    "enabled": e.enabled,
+                    "type": transport_kind(&e.config.transport),
+                    "target": transport_target(&e.config.transport),
+                });
+                if let (Some(s), Some(m)) = (
+                    self.engine.sessions.session_with_startup_id(&e.id),
+                    v.as_object_mut(),
+                ) {
+                    m.insert("session".into(), json!(s));
+                }
+                v
+            })
+            .collect();
+        let res = ok(
+            if entries.is_empty() {
+                "no startup sessions".to_string()
+            } else {
+                format!("{} startup session(s)", entries.len())
+            },
+            None,
+            json!({ "startupSessions": list }),
+        );
+        self.finish("list_startup_sessions", None, res)
+    }
+
+    #[tool(
+        description = "Stop opening a session automatically when PortLab starts. The session stays open if it is open now (close it with close_session).",
+        annotations(destructive_hint = true)
+    )]
+    async fn remove_startup_session(
+        &self,
+        Parameters(p): Parameters<StartupIdArg>,
+    ) -> CallToolResult {
+        let res = async {
+            let id = p.id.trim().to_string();
+            if !self
+                .engine
+                .list_startup_sessions()
+                .iter()
+                .any(|e| e.id == id)
+            {
+                return Err(Error::not_found(format!(
+                    "no startup session with id \"{id}\" (see list_startup_sessions)"
+                )));
+            }
+            let rid = id.clone();
+            self.blocking(move |e| e.remove_startup_session(&rid))
+                .await?;
+            ok(
+                format!("removed startup session {id}"),
+                None,
+                json!({"removed": id}),
+            )
+        }
+        .await;
+        self.finish("remove_startup_session", None, res)
     }
 
     #[tool(
@@ -2059,6 +2345,8 @@ mod tests {
             "close_session",
             "open_serial_proxy",
             "open_serial_tap",
+            "share_serial_port",
+            "create_virtual_port",
         ] {
             assert!(INSTRUCTIONS.contains(t), "{t}");
         }

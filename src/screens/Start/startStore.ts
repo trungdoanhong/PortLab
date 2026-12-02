@@ -10,6 +10,18 @@ import {
   type ProxyForm,
   type TapForm,
 } from "../../lib/monitor";
+import {
+  BIND_ALL,
+  DEFAULT_MAX_CLIENTS,
+  DEFAULT_SHARE_LOCAL,
+  DEFAULT_SHARE_SERVER_PORT,
+  DEFAULT_VSHARE_LOCAL,
+  DEFAULT_VSHARE_PORT,
+  type ComShareForm,
+  type ShareKind,
+  type ShareNetForm,
+  type VirtualShareForm,
+} from "../../lib/share";
 
 export type NetType = "tcpClient" | "tcpServer" | "udp";
 export type Tri = "default" | "on" | "off";
@@ -46,7 +58,7 @@ export const DEFAULT_NET: NetForm = {
   broadcast: false,
 };
 
-export type StartTab = "serial" | "network" | "monitor";
+export type StartTab = "serial" | "network" | "monitor" | "share";
 
 export interface MonitorForm {
   mode: MonitorKind;
@@ -98,6 +110,89 @@ function loadMonitor(): MonitorForm {
   }
 }
 
+export interface ShareStartForm {
+  mode: ShareKind;
+  com: ComShareForm;
+  virt: VirtualShareForm;
+  /** The user edited the virtual path (otherwise it follows the network side). */
+  virtualTouched: boolean;
+  /** Session name; "" = automatic ("COM3 ⇄ TCP :5000"). */
+  name: string;
+  autoStart: boolean;
+  showAdvanced: boolean;
+  /** null = MONITOR_FRAMING (gap-based: one frame per message from each side). */
+  framing: Framing | null;
+}
+
+const shareNet = (p: Partial<ShareNetForm>): ShareNetForm => ({
+  role: "server",
+  listenPort: String(DEFAULT_SHARE_SERVER_PORT),
+  bind: BIND_ALL,
+  maxClients: String(DEFAULT_MAX_CLIENTS),
+  host: "",
+  port: String(DEFAULT_SHARE_SERVER_PORT),
+  ...p,
+});
+
+export const DEFAULT_SHARE: ShareStartForm = {
+  mode: "com",
+  com: {
+    ...LINE_DEFAULTS,
+    baud: "115200",
+    device: null,
+    net: shareNet({}),
+    rfc2217: false,
+    localName: DEFAULT_SHARE_LOCAL,
+  },
+  virt: {
+    ...LINE_DEFAULTS,
+    baud: "9600",
+    net: shareNet({
+      role: "client",
+      host: "192.168.1.50",
+      port: String(DEFAULT_VSHARE_PORT),
+      listenPort: String(DEFAULT_VSHARE_PORT),
+    }),
+    rfc2217: false,
+    localName: DEFAULT_VSHARE_LOCAL,
+    virtualPath: "",
+    winPort: "",
+  },
+  virtualTouched: false,
+  name: "",
+  autoStart: false,
+  showAdvanced: false,
+  framing: null,
+};
+
+function loadShare(): ShareStartForm {
+  try {
+    const raw = localStorage.getItem("portlab.start.share");
+    if (!raw) return DEFAULT_SHARE;
+    const v = JSON.parse(raw) as Partial<ShareStartForm>;
+    return {
+      ...DEFAULT_SHARE,
+      ...v,
+      com: { ...DEFAULT_SHARE.com, ...v.com, net: { ...DEFAULT_SHARE.com.net, ...v.com?.net } },
+      virt: { ...DEFAULT_SHARE.virt, ...v.virt, net: { ...DEFAULT_SHARE.virt.net, ...v.virt?.net } },
+      // One-off choices: not remembered between shares.
+      name: "",
+      autoStart: false,
+      showAdvanced: false,
+    };
+  } catch {
+    return DEFAULT_SHARE;
+  }
+}
+
+function saveShare(f: ShareStartForm) {
+  try {
+    localStorage.setItem("portlab.start.share", JSON.stringify(f));
+  } catch {
+    /* ignore */
+  }
+}
+
 export interface DetectState {
   status: "idle" | "running" | "done" | "error";
   port?: string;
@@ -134,11 +229,15 @@ export interface StartState {
   manual: boolean;
   manualOpen: boolean;
   mon: MonitorForm;
+  share: ShareStartForm;
   set(p: Partial<StartState>): void;
   setNet(p: Partial<NetForm>): void;
   setMon(p: Partial<MonitorForm>): void;
   setProxy(p: Partial<ProxyForm>): void;
   setTap(p: Partial<TapForm>): void;
+  setShare(p: Partial<ShareStartForm>): void;
+  setComShare(p: Partial<ComShareForm>): void;
+  setVirtShare(p: Partial<VirtualShareForm>): void;
 }
 
 function saveMonitor(m: MonitorForm) {
@@ -183,7 +282,26 @@ export const useStart = create<StartState>()((set) => ({
   manual: false,
   manualOpen: false,
   mon: loadMonitor(),
+  share: loadShare(),
   set: (p) => set(p),
+  setShare: (p) =>
+    set((s) => {
+      const share = { ...s.share, ...p };
+      saveShare(share);
+      return { share, error: null };
+    }),
+  setComShare: (p) =>
+    set((s) => {
+      const share = { ...s.share, com: { ...s.share.com, ...p } };
+      saveShare(share);
+      return { share, error: null };
+    }),
+  setVirtShare: (p) =>
+    set((s) => {
+      const share = { ...s.share, virt: { ...s.share.virt, ...p } };
+      saveShare(share);
+      return { share, error: null };
+    }),
   setMon: (p) =>
     set((s) => {
       const mon = { ...s.mon, ...p };

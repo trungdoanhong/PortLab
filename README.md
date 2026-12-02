@@ -46,6 +46,7 @@ When you need more, every advanced tool is one **Ctrl/Cmd+K** away.
 - JavaScript test scripts
 - Serial ↔ TCP/UDP bridges
 - Monitor a serial link: sit between a program and a device (virtual port; com0com on Windows) or tap both lines with two adapters — see who sends what ([docs/monitor.md](docs/monitor.md))
+- Share a port over the network: expose a COM port as a TCP server/client (optional RFC 2217), or create a virtual COM port backed by a remote device server; any session can start automatically when PortLab opens ([docs/sharing.md](docs/sharing.md))
 - Modem signals DTR/RTS/CTS/DSR/CD/RI
 
 **Make it yours**

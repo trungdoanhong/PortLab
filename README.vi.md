@@ -46,6 +46,7 @@ mọi công cụ nâng cao chỉ cách một phím **Ctrl/Cmd+K**.
 - Script kiểm thử JavaScript
 - Cầu nối Serial ↔ TCP/UDP
 - Giám sát đường truyền nối tiếp: đứng giữa chương trình và thiết bị (cổng ảo; com0com trên Windows) hoặc nghe hai đường bằng hai bộ chuyển đổi — biết bên nào gửi gì ([docs/monitor.md](docs/monitor.md#giám-sát-một-đường-truyền-nối-tiếp))
+- Chia sẻ cổng qua mạng: đưa cổng COM lên mạng (máy chủ/khách TCP, tùy chọn RFC 2217) hoặc tạo cổng COM ảo nối tới bộ chuyển serial–mạng; phiên bất kỳ có thể tự chạy khi mở PortLab ([docs/sharing.md](docs/sharing.md#chia-sẻ-cổng-nối-tiếp-qua-mạng))
 - Tín hiệu modem DTR/RTS/CTS/DSR/CD/RI
 
 **Tùy biến**

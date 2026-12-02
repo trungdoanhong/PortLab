@@ -58,7 +58,7 @@ const PICK_ERRORS = new Set([
   "mon.err.pickVirtual",
 ]);
 
-function FieldError({
+export function FieldError({
   id,
   msg,
 }: {
@@ -76,7 +76,7 @@ function FieldError({
 
 // ── diagrams ──
 
-function Node({
+export function Node({
   title,
   sub,
   side,
@@ -97,7 +97,7 @@ function Node({
   );
 }
 
-function Link({ label, arrow = "⇄" }: { label?: string; arrow?: string }) {
+export function Link({ label, arrow = "⇄" }: { label?: string; arrow?: string }) {
   return (
     <span className="mon-link">
       <span className="mon-link-arrow" aria-hidden>
@@ -171,20 +171,29 @@ function TapDiagram({ a, b }: { a: string; b: string }) {
   );
 }
 
-function ModeCard({
+/** One of two mode cards in a radiogroup (arrow keys move to the other one). */
+export function ModeCard<M extends string>({
   mode,
+  other,
+  first,
   on,
   icon,
   title,
   desc,
   onPick,
+  children,
 }: {
-  mode: MonitorKind;
+  mode: M;
+  /** The other card's mode (arrow keys). */
+  other: M;
+  /** This is the first of the two cards. */
+  first: boolean;
   on: boolean;
   icon: ReactNode;
   title: string;
   desc: string;
-  onPick(m: MonitorKind): void;
+  onPick(m: M): void;
+  children?: ReactNode;
 }) {
   return (
     <button
@@ -200,10 +209,9 @@ function ModeCard({
         )
           return;
         e.preventDefault();
-        const next: MonitorKind = mode === "proxy" ? "tap" : "proxy";
-        onPick(next);
+        onPick(other);
         const sib = (
-          mode === "proxy"
+          first
             ? e.currentTarget.nextElementSibling
             : e.currentTarget.previousElementSibling
         ) as HTMLElement | null;
@@ -216,6 +224,7 @@ function ModeCard({
       <span className="mon-mode-text">
         <span className="mon-mode-title">{title}</span>
         <span className="mon-mode-desc">{desc}</span>
+        {children}
       </span>
     </button>
   );
@@ -239,7 +248,7 @@ function CodeLine({ code }: { code: string }) {
   );
 }
 
-function Com0comHelp({ open, onToggle }: { open: boolean; onToggle(): void }) {
+export function Com0comHelp({ open, onToggle }: { open: boolean; onToggle(): void }) {
   const t = useT();
   return (
     <div className="mon-help">
@@ -461,8 +470,10 @@ export function MonitorPanel() {
         role="radiogroup"
         aria-label={t("mon.modeLabel")}
       >
-        <ModeCard
+        <ModeCard<MonitorKind>
           mode="proxy"
+          other="tap"
+          first
           on={mon.mode === "proxy"}
           icon={<IconArrowsLeftRight size={20} stroke={1.6} />}
           title={t("mon.mode.proxy")}
@@ -472,8 +483,10 @@ export function MonitorPanel() {
             setSubmitted(false);
           }}
         />
-        <ModeCard
+        <ModeCard<MonitorKind>
           mode="tap"
+          other="proxy"
+          first={false}
           on={mon.mode === "tap"}
           icon={<IconEar size={20} stroke={1.6} />}
           title={t("mon.mode.tap")}
@@ -762,12 +775,14 @@ export function MonitorPanel() {
   );
 }
 
-function BaudRow({
+export function BaudRow({
   value,
   onChange,
   error,
   hint,
+  id = "mon-baud",
 }: {
+  id?: string;
   value: string;
   onChange(v: string): void;
   error: string | null;
@@ -776,18 +791,18 @@ function BaudRow({
   const t = useT();
   return (
     <div className="start-baud">
-      <label className="start-label" htmlFor="mon-baud">
+      <label className="start-label" htmlFor={id}>
         {t("start.baud")}
       </label>
       <BaudInput
-        id="mon-baud"
+        id={id}
         value={value}
         invalid={!!error}
-        describedBy="mon-baud-status"
+        describedBy={`${id}-status`}
         onChange={onChange}
       />
       <span
-        id="mon-baud-status"
+        id={`${id}-status`}
         className="start-baud-status"
         aria-live="polite"
       >
@@ -797,7 +812,7 @@ function BaudRow({
   );
 }
 
-function NameField({
+export function NameField({
   id,
   label,
   value,
@@ -836,12 +851,14 @@ function NameField({
   );
 }
 
-function VirtualPortPicker({
+export function VirtualPortPicker({
   ports,
   value,
   onChange,
   invalid,
+  label,
 }: {
+  label?: string;
   ports: PortInfo[];
   value: string;
   onChange(v: string): void;
@@ -852,7 +869,7 @@ function VirtualPortPicker({
     <div
       className="mon-vports"
       role="radiogroup"
-      aria-label={t("mon.proxy.virtual")}
+      aria-label={label ?? t("mon.proxy.virtual")}
       aria-invalid={invalid || undefined}
     >
       {ports.map((p) => (

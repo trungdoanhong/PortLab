@@ -78,6 +78,13 @@ export const api = {
     invoke<string>("read_plugin_script", { pluginId, script }),
   pluginsDir: () => invoke<string>("plugins_dir"),
 
+  // startup sessions (open automatically when PortLab starts)
+  listStartupSessions: () => invoke<T.StartupSession[]>("list_startup_sessions"),
+  /** Insert or replace by id. When `link` is a live session id, that session shows this startupId. */
+  saveStartupSession: (entry: T.StartupSession, link?: T.SessionId | null) =>
+    invoke<void>("save_startup_session", { entry, link: link ?? null }),
+  removeStartupSession: (id: string) => invoke<void>("remove_startup_session", { id }),
+
   // MCP (AI control)
   mcpStatus: () => invoke<T.McpStatus>("mcp_status"),
   mcpSetEnabled: (enabled: boolean) => invoke<T.McpStatus>("mcp_set_enabled", { enabled }),

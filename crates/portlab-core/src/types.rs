@@ -170,6 +170,109 @@ pub enum TransportConfig {
     SerialProxy(SerialProxyConfig),
     /// Monitor: two receive-only adapters tapped onto the two lines of a serial link.
     SerialTap(SerialTapConfig),
+    /// Port sharing: a real serial port exposed on the network (like ser2net).
+    SerialShare(SerialShareConfig),
+    /// Port sharing: a virtual serial port backed by a network connection, so a
+    /// program that only knows COM ports can reach a remote device.
+    VirtualShare(VirtualShareConfig),
+}
+
+/// Network side of a port share.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "mode", rename_all = "camelCase")]
+pub enum ShareNet {
+    /// Listen for clients. Local data goes to every client; data from any client goes to the local side.
+    #[serde(rename_all = "camelCase")]
+    TcpServer {
+        #[serde(default = "default_bind_all")]
+        bind: String,
+        port: u16,
+        #[serde(default = "default_share_clients")]
+        max_clients: u32,
+    },
+    /// Connect to a remote server (serial device server, another PortLab…); reconnects automatically.
+    #[serde(rename_all = "camelCase")]
+    TcpClient {
+        host: String,
+        port: u16,
+        #[serde(default = "default_reconnect_ms")]
+        reconnect_interval_ms: u64,
+    },
+}
+fn default_bind_all() -> String {
+    "0.0.0.0".into()
+}
+fn default_share_clients() -> u32 {
+    8
+}
+
+/// COM → network. Raw bytes are forwarded immediately both ways (framing only affects
+/// display). Frames are RX with `peer` = the sender: `local_name` for the serial side,
+/// "ip:port" for a network client/server. User-injected bytes are TX with `peer` = target
+/// (`local_name`, a client address, or `Target::All` = every network peer).
+/// `SessionInfo.peers` = [local_name, …connected network peers].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SerialShareConfig {
+    pub device: SerialConfig,
+    pub net: ShareNet,
+    /// RFC 2217 (Telnet COM-PORT-OPTION): network peers may change baud, format, DTR/RTS
+    /// and receive modem-line changes. Off = plain raw TCP.
+    #[serde(default)]
+    pub rfc2217: bool,
+    #[serde(default = "default_local_name_device")]
+    pub local_name: String,
+}
+fn default_local_name_device() -> String {
+    "Device".into()
+}
+
+/// Network → virtual COM. PortLab creates a virtual serial port (macOS/Linux: PTY +
+/// symlink, default `/tmp/portlab-net-<host>-<port>`; Windows: the com0com partner given
+/// in `virtual_port`, required) and connects it to `net`. Same frame/peer conventions as
+/// [`SerialShareConfig`]; the local side name is `local_name` ("Program" by default).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VirtualShareConfig {
+    /// See [`SerialProxyConfig::virtual_port`]. After opening, holds the actual path.
+    #[serde(default)]
+    pub virtual_port: Option<String>,
+    /// Initial line settings shown to the program (port name unused).
+    #[serde(default = "default_virtual_line")]
+    pub line: SerialConfig,
+    pub net: ShareNet,
+    /// RFC 2217 client: line settings the program sets on the virtual port (and its
+    /// DTR/RTS where observable) are sent to the remote; Telnet framing is stripped.
+    #[serde(default)]
+    pub rfc2217: bool,
+    #[serde(default = "default_local_name_program")]
+    pub local_name: String,
+}
+fn default_local_name_program() -> String {
+    "Program".into()
+}
+fn default_virtual_line() -> SerialConfig {
+    SerialConfig {
+        port: String::new(),
+        baud: 115_200,
+        data_bits: 8,
+        parity: Parity::None,
+        stop_bits: 1,
+        flow: FlowControl::None,
+        dtr: None,
+        rts: None,
+    }
+}
+
+/// A session PortLab opens by itself when it starts (shares, monitors, any session).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StartupSession {
+    /// Stable id (UUID-like string chosen by the UI).
+    pub id: String,
+    pub config: SessionConfig,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
 }
 
 /// Man-in-the-middle serial monitor:
@@ -323,6 +426,9 @@ pub struct SessionInfo {
     pub stats: Stats,
     /// Connected peers (TCP server clients, UDP peers seen). Empty for serial/TCP client.
     pub peers: Vec<String>,
+    /// Id of the [`StartupSession`] this session was opened from / is linked to.
+    #[serde(default)]
+    pub startup_id: Option<String>,
 }
 
 // ───────────────────────────── Sending ─────────────────────────────

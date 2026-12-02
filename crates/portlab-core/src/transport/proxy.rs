@@ -76,8 +76,12 @@ pub(crate) struct ProxyTransport {
 pub fn default_virtual_port(device_port: &str) -> String {
     let p = device_port.trim();
     let base = p.rsplit(['/', '\\']).next().unwrap_or(p);
-    let base: String = base
-        .chars()
+    format!("/tmp/portlab-{}", sanitize_file_name(base))
+}
+
+/// Keeps ASCII letters, digits, '.', '-' and '_'; everything else becomes '_'.
+pub(crate) fn sanitize_file_name(s: &str) -> String {
+    s.chars()
         .map(|c| {
             if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') {
                 c
@@ -85,12 +89,10 @@ pub fn default_virtual_port(device_port: &str) -> String {
                 '_'
             }
         })
-        .collect();
-    format!("/tmp/portlab-{base}")
+        .collect()
 }
 
 /// "9600 8E1" (+ " RTS/CTS" / " XON/XOFF").
-#[cfg_attr(not(unix), allow(dead_code))] // used by the unix mirror
 pub(crate) fn describe_line(c: &SerialConfig) -> String {
     let parity = match c.parity {
         Parity::None => 'N',
@@ -481,7 +483,7 @@ const READ_BUF: usize = 16 * 1024;
 
 /// Fails if `path` exists and is not a symlink (we never overwrite a real file).
 #[cfg(unix)]
-fn check_link_path(path: &std::path::Path) -> Result<()> {
+pub(super) fn check_link_path(path: &std::path::Path) -> Result<()> {
     match std::fs::symlink_metadata(path) {
         Ok(m) if m.file_type().is_symlink() => Ok(()),
         Ok(_) => Err(Error::invalid_config(format!(
@@ -499,14 +501,14 @@ fn check_link_path(path: &std::path::Path) -> Result<()> {
 
 /// The symlink to our PTY; removed on drop if it still points to our PTY.
 #[cfg(unix)]
-struct OwnedLink {
+pub(super) struct OwnedLink {
     path: PathBuf,
     target: String,
 }
 
 #[cfg(unix)]
 impl OwnedLink {
-    fn create(path: &std::path::Path, target: &str) -> Result<Self> {
+    pub(super) fn create(path: &std::path::Path, target: &str) -> Result<Self> {
         check_link_path(path)?;
         let wrap = |e: std::io::Error| {
             let mut err = Error::from(e);

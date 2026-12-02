@@ -12,6 +12,15 @@ import { parseByFormat, type ParseError } from "../../lib/bytes";
 import { describeError } from "../../lib/errors";
 import { pickOpenPath } from "../../lib/dialog";
 import { monitorSides, proxyTarget } from "../../lib/monitor";
+import {
+  LOCAL_TARGET,
+  shareKind,
+  shareLocalName,
+  shareNetPeers,
+  shareTarget,
+  shareTargetValue,
+  type ShareKind,
+} from "../../lib/share";
 import { Button, IconButton, Select } from "../common/controls";
 import { Menu, Popover } from "../common/Popover";
 import "./send.css";
@@ -65,6 +74,12 @@ function SendBarInner({ sessionId }: { sessionId: SessionId }) {
     const tr = s.sessions[sessionId]?.info.config.transport;
     return tr?.type === "serialProxy" ? tr : null;
   });
+  const shareInfo = useApp((s) => {
+    const tr = s.sessions[sessionId]?.info.config.transport;
+    const kind = shareKind(tr);
+    if (!kind || !tr || (tr.type !== "serialShare" && tr.type !== "virtualShare")) return null;
+    return `${kind}\u0000${tr.net.mode}\u0000${shareLocalName(tr)}`;
+  });
   const stored = useSendPrefs((s) => s.bySession[sessionId]);
   const macros = useWorkspace((s) => s.workspace.macros);
   const prefs: SendPrefs = stored ?? defaultSendPrefs(transport);
@@ -109,11 +124,20 @@ function SendBarInner({ sessionId }: { sessionId: SessionId }) {
   const multiPeer = transport === "tcpServer" || transport === "udp";
   const peerList = peers ?? [];
   const sides = proxyConfig ? (monitorSides(proxyConfig) as [string, string]) : null;
-  const target: Target | undefined = sides
-    ? proxyTarget(prefs.target, sides)
-    : multiPeer && prefs.target !== "all" && peerList.includes(prefs.target)
-      ? { kind: "peer", addr: prefs.target }
-      : undefined;
+  const share = shareInfo
+    ? (() => {
+        const [kind, mode, local] = shareInfo.split("\u0000");
+        return { kind: kind as ShareKind, server: mode === "tcpServer", local };
+      })()
+    : null;
+  const target: Target | undefined = share
+    ? shareTarget(prefs.target, share.kind, share.local, peerList)
+    : sides
+      ? proxyTarget(prefs.target, sides)
+      : multiPeer && prefs.target !== "all" && peerList.includes(prefs.target)
+        ? { kind: "peer", addr: prefs.target }
+        : undefined;
+  const shareNet = share ? shareNetPeers(peerList, share.local) : [];
 
   const payload = (): Payload => ({
     data: prefs.draft,
@@ -320,11 +344,34 @@ function SendBarInner({ sessionId }: { sessionId: SessionId }) {
             <option value={sides[0]}>{t("mon.send.to", { side: sides[0] })}</option>
           </Select>
         )}
+        {share && target && (
+          <Select
+            className={`send-target send-share${shareTargetValue(target, share.local) === LOCAL_TARGET ? " is-local" : ""}`}
+            aria-label={t("send.target")}
+            title={t("share.send.targetTitle")}
+            value={shareTargetValue(target, share.local)}
+            onChange={(e) => patch({ target: e.target.value })}
+          >
+            <option value={LOCAL_TARGET}>{t("mon.send.to", { side: share.local })}</option>
+            {share.server ? (
+              <>
+                <option value="all">{t("share.send.allClients")}</option>
+                {shareNet.map((p) => (
+                  <option key={p} value={p}>
+                    {t("mon.send.to", { side: p })}
+                  </option>
+                ))}
+              </>
+            ) : (
+              <option value="all">{t("mon.send.to", { side: shareNet[0] ?? t("share.sess.network") })}</option>
+            )}
+          </Select>
+        )}
         {multiPeer && (
           <Select
             className="send-target"
             aria-label={t("send.target")}
-            value={target ? target.addr : "all"}
+            value={target?.kind === "peer" ? target.addr : "all"}
             onChange={(e) => patch({ target: e.target.value })}
           >
             <option value="all">{transport === "tcpServer" ? t("send.target.allClients") : t("send.target.default")}</option>

@@ -450,6 +450,98 @@ pub struct OpenSerialProxyArgs {
     pub name: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum ShareModeArg {
+    /// PortLab listens for TCP clients (listen_port).
+    Server,
+    /// PortLab connects to host:remote_port and reconnects automatically.
+    Client,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct ShareSerialPortArgs {
+    /// The serial port to share, e.g. "/dev/ttyUSB0" or "COM3".
+    pub port: String,
+    /// Baud rate of the device (default: the device's saved profile, else 115200).
+    #[serde(default)]
+    pub baud: Option<u32>,
+    /// 5..8 (default 8).
+    #[serde(default)]
+    pub data_bits: Option<u8>,
+    #[serde(default)]
+    pub parity: Option<ParityArg>,
+    /// 1 or 2 (default 1).
+    #[serde(default)]
+    pub stop_bits: Option<u8>,
+    #[serde(default)]
+    pub flow: Option<FlowArg>,
+    /// "server" (other computers connect to PortLab) or "client" (PortLab connects out).
+    pub mode: ShareModeArg,
+    /// Server: TCP port to listen on (0 or omitted = any free port; the result says which).
+    #[serde(default)]
+    pub listen_port: Option<u16>,
+    /// Server: address to listen on (default "0.0.0.0" = every network interface).
+    #[serde(default)]
+    pub bind: Option<String>,
+    /// Client: host to connect to.
+    #[serde(default)]
+    pub host: Option<String>,
+    /// Client: TCP port to connect to.
+    #[serde(default)]
+    pub remote_port: Option<u16>,
+    /// Speak RFC 2217 (Telnet COM-PORT-OPTION) so network clients can change baud, format
+    /// and DTR/RTS (default false = plain raw TCP).
+    #[serde(default)]
+    pub rfc2217: Option<bool>,
+    /// Also open this share automatically every time PortLab starts.
+    #[serde(default)]
+    pub auto_start: Option<bool>,
+    /// Tab name shown in PortLab.
+    #[serde(default)]
+    pub name: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct CreateVirtualPortArgs {
+    /// "client" (connect to a device server at host:remote_port) or "server" (wait for a
+    /// device server to connect to listen_port).
+    pub mode: ShareModeArg,
+    /// Client: host of the device server.
+    #[serde(default)]
+    pub host: Option<String>,
+    /// Client: TCP port of the device server.
+    #[serde(default)]
+    pub remote_port: Option<u16>,
+    /// Server: TCP port to listen on (0 or omitted = any free port).
+    #[serde(default)]
+    pub listen_port: Option<u16>,
+    /// macOS/Linux: path of the virtual port (default /tmp/portlab-net-<host>-<port>).
+    /// Windows: PortLab's end of a com0com pair, e.g. "CNCB0" (required; programs open the
+    /// other end, e.g. "CNCA0").
+    #[serde(default)]
+    pub virtual_port: Option<String>,
+    /// Baud rate the virtual port starts with (default 115200).
+    #[serde(default)]
+    pub baud: Option<u32>,
+    /// RFC 2217 client: line settings the program sets on the virtual port are applied to
+    /// the remote serial port (default false = plain raw TCP).
+    #[serde(default)]
+    pub rfc2217: Option<bool>,
+    /// Also create this virtual port automatically every time PortLab starts.
+    #[serde(default)]
+    pub auto_start: Option<bool>,
+    /// Tab name shown in PortLab.
+    #[serde(default)]
+    pub name: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct StartupIdArg {
+    /// Startup session id (from list_startup_sessions).
+    pub id: String,
+}
+
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct OpenSerialTapArgs {
     /// Adapter listening to what side A transmits.

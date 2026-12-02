@@ -2,6 +2,7 @@
 import { create } from "zustand";
 import type { Checksum, DataFormat, JobId, LineEnding, SessionId, TransportType } from "../api/types";
 import { onCoreEvent } from "./events";
+import { defaultShareTargetPref } from "../lib/share";
 
 export interface HistoryEntry {
   data: string;
@@ -14,7 +15,7 @@ export interface SendPrefs {
   checksum: Checksum;
   repeatMs: number;
   repeatJob: JobId | null;
-  /** "all" or a peer address. */
+  /** "all", a peer address, or (shares) "@local" = the local side. */
   target: string;
   draft: string;
   history: HistoryEntry[];
@@ -27,11 +28,17 @@ const HISTORY_MAX = 100;
 export function defaultSendPrefs(transport: TransportType): SendPrefs {
   return {
     format: "ascii",
-    lineEnding: transport === "serial" || transport === "serialProxy" ? "crlf" : "lf",
+    lineEnding: transport === "serial" || transport === "serialProxy" || transport === "serialShare" ? "crlf" : "lf",
     checksum: "none",
     repeatMs: 1000,
     repeatJob: null,
-    target: "all",
+    // Shares: "the device" — the serial device (COM share) or the remote (virtual share).
+    target:
+      transport === "serialShare"
+        ? defaultShareTargetPref("com")
+        : transport === "virtualShare"
+          ? defaultShareTargetPref("virtual")
+          : "all",
     draft: "",
     history: [],
     macroJobs: {},

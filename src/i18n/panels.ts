@@ -282,6 +282,8 @@ const vi: Dict = {
   "workspace.transport.udp": "UDP",
   "workspace.transport.serialProxy": "Giám sát (cổng ảo)",
   "workspace.transport.serialTap": "Giám sát (nghe trên dây)",
+  "workspace.transport.serialShare": "Chia sẻ cổng COM lên mạng",
+  "workspace.transport.virtualShare": "Cổng COM ảo từ mạng",
 
   // templates
   "templates.title": "Mẫu có sẵn",
@@ -637,6 +639,8 @@ const en: Dict = {
   "workspace.transport.udp": "UDP",
   "workspace.transport.serialProxy": "Monitor (virtual port)",
   "workspace.transport.serialTap": "Monitor (hardware tap)",
+  "workspace.transport.serialShare": "COM port shared on the network",
+  "workspace.transport.virtualShare": "Virtual COM from the network",
 
   "templates.title": "Templates",
   "templates.intro": "Get started fast with ready-made settings, macros and rules for common devices.",

@@ -114,6 +114,8 @@ export interface MenuItem {
   icon?: ReactNode;
   hint?: ReactNode;
   checked?: boolean;
+  /** An on/off item (menuitemcheckbox) instead of one choice of a group (menuitemradio). */
+  checkbox?: boolean;
   disabled?: boolean;
   danger?: boolean;
   onSelect?: () => void;
@@ -166,7 +168,7 @@ export function Menu({
             <button
               key={it.id}
               type="button"
-              role={it.checked !== undefined ? "menuitemradio" : "menuitem"}
+              role={it.checked !== undefined ? (it.checkbox ? "menuitemcheckbox" : "menuitemradio") : "menuitem"}
               aria-checked={it.checked}
               disabled={it.disabled}
               className={`pl-menu-item${it.danger ? " is-danger" : ""}`}

@@ -20,7 +20,9 @@
 mod proxy;
 #[cfg(unix)]
 mod pty;
+mod rfc2217;
 mod serial;
+mod share;
 mod sides;
 mod tap;
 mod tcp_client;
@@ -28,10 +30,12 @@ mod tcp_server;
 mod udp;
 
 pub use proxy::default_virtual_port;
+pub use share::default_share_virtual_port;
 
 use crate::error::{Error, Result};
 use crate::types::{
-    ErrorCode, ModemSignals, SerialConfig, SessionState, Target, Timestamp, TransportConfig,
+    ErrorCode, ModemSignals, SerialConfig, SessionState, ShareNet, Target, Timestamp,
+    TransportConfig,
 };
 use std::time::Duration;
 use tokio::sync::mpsc;
@@ -67,9 +71,9 @@ pub(crate) enum TransportEvent {
     Signals(ModemSignals),
     /// Something the user should know (monitor: line settings mirrored…).
     Notice(String),
-    /// Serial proxy: the device port now runs with these settings (mirrored from
-    /// the program); the session updates its stored config. Unix only (PTY mirror).
-    #[cfg_attr(not(unix), allow(dead_code))]
+    /// The local serial side now runs with these settings (serial proxy: mirrored
+    /// from the program; serial share: set by an RFC 2217 client; virtual share: set
+    /// by the program); the session updates its stored config.
     DeviceSettings(SerialConfig),
 }
 
@@ -92,7 +96,7 @@ pub(crate) struct OpenInfo {
     pub initial_state: SessionState,
     /// Actual local port for sockets bound to port 0 (TCP server / UDP).
     pub local_port: Option<u16>,
-    /// Serial proxy: the virtual port the program must open.
+    /// Serial proxy / virtual share: the virtual port the program must open.
     pub virtual_port: Option<String>,
     /// Fixed peers (monitor side names), shown in `SessionInfo.peers`.
     pub peers: Vec<String>,
@@ -116,6 +120,7 @@ enum Inner {
     Udp(udp::UdpTransport),
     SerialProxy(proxy::ProxyTransport),
     SerialTap(tap::TapTransport),
+    Share(share::ShareTransport),
 }
 
 /// Shown when a Windows proxy has no com0com port configured.
@@ -172,7 +177,20 @@ impl Transport {
                 info.peers = vec![c.a_name.trim().to_string(), c.b_name.trim().to_string()];
                 (Inner::SerialTap(t), info)
             }
+            TransportConfig::SerialShare(c) => {
+                let t = share::ShareTransport::open_serial(c.clone(), events).await?;
+                (Inner::Share(t), share_info(&c.net, &c.local_name))
+            }
+            TransportConfig::VirtualShare(c) => {
+                let t = share::ShareTransport::open_virtual(c.clone(), events).await?;
+                (Inner::Share(t), share_info(&c.net, &c.local_name))
+            }
         };
+        let mut info = info;
+        if let Inner::Share(t) = &inner {
+            info.local_port = t.local_port();
+            info.virtual_port = t.virtual_port().map(str::to_string);
+        }
         Ok((Self { inner }, info))
     }
 
@@ -185,6 +203,7 @@ impl Transport {
             Inner::Udp(t) => t.write(data, target).await,
             Inner::SerialProxy(t) => t.write(data, target).await,
             Inner::SerialTap(t) => t.write().await,
+            Inner::Share(t) => t.write(data, target).await,
         }
     }
 
@@ -193,6 +212,7 @@ impl Transport {
         match &self.inner {
             Inner::Serial(t) => t.set_signals(dtr, rts).await,
             Inner::SerialProxy(t) => t.set_signals(dtr, rts).await,
+            Inner::Share(t) => t.set_signals(dtr, rts).await,
             Inner::SerialTap(_) => Err(tap::read_only()),
             _ => Err(not_serial()),
         }
@@ -203,6 +223,7 @@ impl Transport {
         match &self.inner {
             Inner::Serial(t) => t.send_break(duration).await,
             Inner::SerialProxy(t) => t.send_break(duration).await,
+            Inner::Share(t) => t.send_break(duration).await,
             Inner::SerialTap(_) => Err(tap::read_only()),
             _ => Err(not_serial()),
         }
@@ -217,8 +238,20 @@ impl Transport {
             Inner::Udp(t) => t.shutdown().await,
             Inner::SerialProxy(t) => t.shutdown().await,
             Inner::SerialTap(t) => t.shutdown().await,
+            Inner::Share(t) => t.shutdown().await,
         }
     }
+}
+
+/// A share session starts connected when it listens, connecting when it dials out.
+fn share_info(net: &ShareNet, local_name: &str) -> OpenInfo {
+    let state = match net {
+        ShareNet::TcpServer { .. } => SessionState::Connected,
+        ShareNet::TcpClient { .. } => SessionState::Connecting,
+    };
+    let mut info = OpenInfo::new(state);
+    info.peers = vec![local_name.trim().to_string()];
+    info
 }
 
 fn not_serial() -> Error {
@@ -255,9 +288,56 @@ pub fn ports_used(t: &TransportConfig) -> Vec<String> {
         TransportConfig::SerialTap(c) => {
             vec![c.a.port.trim().to_string(), c.b.port.trim().to_string()]
         }
+        TransportConfig::SerialShare(c) => vec![c.device.port.trim().to_string()],
+        // On unix the virtual port is PortLab's own PTY; on Windows it is the com0com
+        // end PortLab holds open.
+        TransportConfig::VirtualShare(c) => match c.virtual_port.as_deref().map(str::trim) {
+            Some(vp) if cfg!(not(unix)) && !vp.is_empty() => vec![vp.to_string()],
+            _ => Vec::new(),
+        },
         TransportConfig::TcpClient(_) | TransportConfig::TcpServer(_) | TransportConfig::Udp(_) => {
             Vec::new()
         }
+    }
+}
+
+/// The path a unix serial proxy / virtual share publishes (its symlink); None on
+/// Windows (com0com ports are covered by [`ports_used`]) and for other transports.
+pub fn virtual_link(t: &TransportConfig) -> Option<String> {
+    if cfg!(not(unix)) {
+        return None;
+    }
+    let explicit = |v: &Option<String>| {
+        v.as_deref()
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+            .map(str::to_string)
+    };
+    match t {
+        TransportConfig::SerialProxy(c) => {
+            Some(explicit(&c.virtual_port).unwrap_or_else(|| default_virtual_port(&c.device.port)))
+        }
+        TransportConfig::VirtualShare(c) => {
+            Some(explicit(&c.virtual_port).unwrap_or_else(|| default_share_virtual_port(&c.net)))
+        }
+        _ => None,
+    }
+}
+
+/// TCP listening address of a server-like transport: (bind host, port).
+pub(crate) fn tcp_listen(t: &TransportConfig) -> Option<(String, u16)> {
+    match t {
+        TransportConfig::TcpServer(c) => Some((bind_host(&c.bind).to_string(), c.port)),
+        TransportConfig::SerialShare(c) => share_listen(&c.net),
+        TransportConfig::VirtualShare(c) => share_listen(&c.net),
+        _ => None,
+    }
+}
+
+fn share_listen(net: &ShareNet) -> Option<(String, u16)> {
+    match net {
+        ShareNet::TcpServer { bind, port, .. } => Some((bind_host(bind).to_string(), *port)),
+        ShareNet::TcpClient { .. } => None,
     }
 }
 
@@ -278,6 +358,38 @@ fn validate_serial(c: &SerialConfig, what: &str) -> Result<()> {
         return Err(Error::invalid_config(format!(
             "stop bits must be 1 or 2, got {}",
             c.stop_bits
+        )));
+    }
+    Ok(())
+}
+
+fn validate_share_net(net: &ShareNet) -> Result<()> {
+    match net {
+        ShareNet::TcpServer { max_clients, .. } => {
+            if *max_clients == 0 {
+                return Err(Error::invalid_config("max clients must be at least 1"));
+            }
+        }
+        ShareNet::TcpClient { host, port, .. } => {
+            if host.trim().is_empty() {
+                return Err(Error::invalid_config("remote host is empty"));
+            }
+            if *port == 0 {
+                return Err(Error::invalid_config("remote port must be 1..65535"));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn validate_local_name(name: &str) -> Result<()> {
+    if name.trim().is_empty() {
+        return Err(Error::invalid_config("the local side name cannot be empty"));
+    }
+    if share::reserved_local_name(name) {
+        return Err(Error::invalid_config(format!(
+            "\"{}\" cannot be the local side name (it looks like a network address or a send target)",
+            name.trim()
         )));
     }
     Ok(())
@@ -328,6 +440,32 @@ pub(crate) fn validate(cfg: &TransportConfig) -> Result<()> {
                 return Err(Error::invalid_config(
                     "the two tap adapters must be different ports",
                 ));
+            }
+        }
+        TransportConfig::SerialShare(c) => {
+            validate_serial(&c.device, "shared")?;
+            validate_local_name(&c.local_name)?;
+            validate_share_net(&c.net)?;
+        }
+        TransportConfig::VirtualShare(c) => {
+            // The line settings only describe the virtual port: no port name needed.
+            let line = SerialConfig {
+                port: "virtual".into(),
+                ..c.line.clone()
+            };
+            validate_serial(&line, "virtual")?;
+            validate_local_name(&c.local_name)?;
+            validate_share_net(&c.net)?;
+            match c.virtual_port.as_deref().map(str::trim) {
+                Some("") => {
+                    return Err(Error::invalid_config(
+                        "virtual port is empty (leave it unset for the default)",
+                    ))
+                }
+                None if cfg!(windows) => {
+                    return Err(Error::invalid_config(share::SHARE_COM0COM_HINT))
+                }
+                _ => {}
             }
         }
         TransportConfig::TcpClient(c) => {

@@ -3,6 +3,7 @@
 //   panels.ts (ui-panels) — panels, palette, workspace, settings
 //   mcp.ts               — AI control (MCP): settings section, activity chip, tab badge
 //   monitor.ts           — Monitor (serial proxy / hardware tap)
+//   share.ts             — Port sharing (COM ⇄ network) and startup sessions
 // Keys are dotted: "start.title", "panel.macro.add". Vars: t("x", { n: 3 }) with "{n}" in text.
 
 import { useApp } from "../store/app";
@@ -11,11 +12,12 @@ import { core } from "./core";
 import { panels } from "./panels";
 import { mcp } from "./mcp";
 import { monitor } from "./monitor";
+import { share } from "./share";
 
 export type Dict = Record<string, string>;
 const dicts: Record<Language, Dict> = {
-  vi: { ...core.vi, ...panels.vi, ...mcp.vi, ...monitor.vi },
-  en: { ...core.en, ...panels.en, ...mcp.en, ...monitor.en },
+  vi: { ...core.vi, ...panels.vi, ...mcp.vi, ...monitor.vi, ...share.vi },
+  en: { ...core.en, ...panels.en, ...mcp.en, ...monitor.en, ...share.en },
 };
 
 let current: Language = "en";

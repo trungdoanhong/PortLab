@@ -99,3 +99,5 @@
   font-size: var(--font-size-sm);
 }
 .send-readonly b { color: var(--text); font-weight: 600; }
+.send-share.is-local select { color: var(--teal); font-weight: 600; }
+.send-share select { max-width: 220px; }

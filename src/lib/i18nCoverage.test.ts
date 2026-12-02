@@ -3,13 +3,14 @@
 import { describe, expect, it } from "vitest";
 import { core } from "../i18n/core";
 import { monitor } from "../i18n/monitor";
+import { share } from "../i18n/share";
 
 const sources = import.meta.glob(
   [
     "../App.tsx",
     "../screens/**/*.{ts,tsx}",
     "../components/{common,terminal,send}/**/*.{ts,tsx}",
-    "../store/{app,eventLoop,sessions,sendPrefs,settings,toast}.ts",
+    "../store/{app,eventLoop,sessions,sendPrefs,settings,toast,startup}.ts",
     "../lib/*.ts",
     "!../**/*.test.ts",
   ],
@@ -57,8 +58,8 @@ describe("ui-core i18n", () => {
     }
     expect(used.size).toBeGreaterThan(100);
     // Monitor texts live in their own dictionary (src/i18n/monitor.ts).
-    const vi = { ...core.vi, ...monitor.vi };
-    const en = { ...core.en, ...monitor.en };
+    const vi = { ...core.vi, ...monitor.vi, ...share.vi };
+    const en = { ...core.en, ...monitor.en, ...share.en };
     const missing = [...used].filter((k) => !(k in vi) || !(k in en));
     expect(missing).toEqual([]);
   });

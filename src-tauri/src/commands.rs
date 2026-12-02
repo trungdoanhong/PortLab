@@ -12,7 +12,8 @@ use portlab_core::{
     AppSettings, AutoResponseRule, BaudDetectRequest, BaudDetectResult, BridgeConfig, BridgeInfo,
     Decoded, DecoderInfo, DeviceKey, DeviceProfile, Engine, Error, Event, Frame, Framing, JobId,
     LogFormat, LogQuery, PluginInfo, PortInfo, RepeatRequest, RunId, ScriptRequest,
-    SendFileRequest, SendRequest, SessionConfig, SessionId, SessionInfo, TemplateInfo, Workspace,
+    SendFileRequest, SendRequest, SessionConfig, SessionId, SessionInfo, StartupSession,
+    TemplateInfo, Workspace,
 };
 use serde::Serialize;
 use std::path::PathBuf;
@@ -124,6 +125,28 @@ pub async fn list_sessions(engine: Eng<'_>) -> CmdResult<Vec<SessionInfo>> {
 #[tauri::command]
 pub async fn rename_session(engine: Eng<'_>, id: SessionId, name: String) -> CmdResult<()> {
     engine.rename_session(id, name)
+}
+
+// ── startup sessions ──
+
+#[tauri::command]
+pub async fn list_startup_sessions(engine: Eng<'_>) -> CmdResult<Vec<StartupSession>> {
+    Ok(engine.list_startup_sessions())
+}
+
+/// Insert or replace by id; `link` = a live session that now shows this startup id.
+#[tauri::command]
+pub async fn save_startup_session(
+    engine: Eng<'_>,
+    entry: StartupSession,
+    link: Option<SessionId>,
+) -> CmdResult<()> {
+    blocking(&engine, move |e| e.save_startup_session(entry, link)).await
+}
+
+#[tauri::command]
+pub async fn remove_startup_session(engine: Eng<'_>, id: String) -> CmdResult<()> {
+    blocking(&engine, move |e| e.remove_startup_session(&id)).await
 }
 
 #[tauri::command]

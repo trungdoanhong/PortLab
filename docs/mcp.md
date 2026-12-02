@@ -16,6 +16,7 @@ Example prompts:
 - "Start a TCP server on port 5000 and tell me what the device sends when it connects."
 - "Write a test script that sends `PING` ten times and checks every reply is `PONG`."
 - "Sit between my configuration tool and /dev/ttyUSB0 (`open_serial_proxy`) and explain the protocol they speak."
+- "Share COM3 on the network on port 4001 with RFC 2217, and start it every time PortLab starts."
 
 ## Turning it on
 
@@ -222,6 +223,10 @@ byte). `framing` = `{mode: "none"}` · `{mode: "timeout", ms}` ·
 | `open_udp` | `local_port`, `bind?`, `remote_host?`, `remote_port?`, `broadcast?`, `framing?`, `name?` | session |
 | `open_serial_proxy` | `device_port`, `baud?` (default: saved profile, else 115200), `data_bits?`, `parity?`, `stop_bits?`, `flow?`, `virtual_port?`, `app_name?` (`App`), `device_name?` (`Device`), `mirror?` (true), `framing?`, `name?` | session + `virtualPort` (the port the program must open) |
 | `open_serial_tap` | `a_port`, `b_port`, `baud?` (115200), `data_bits?`, `parity?`, `stop_bits?`, `a_name?` (`A`), `b_name?` (`B`), `framing?`, `name?` | session (read-only) |
+| `share_serial_port` | `port`, `baud?` (default: saved profile, else 115200), `data_bits?`, `parity?`, `stop_bits?`, `flow?`, `mode` (`server` \| `client`), `listen_port?` (server; 0/omitted = any free port), `bind?` (`0.0.0.0`), `host?` + `remote_port?` (client), `rfc2217?` (false), `auto_start?` (false), `name?` | session + `listenPort` or `remote`, `startupId` with `auto_start` |
+| `create_virtual_port` | `mode` (`client` \| `server`), `host?` + `remote_port?` (client), `listen_port?` (server), `virtual_port?`, `baud?` (115200), `rfc2217?` (false), `auto_start?` (false), `name?` | session + `virtualPort` (the port programs must open), `startupId` with `auto_start` |
+| `list_startup_sessions` | – | sessions PortLab opens when it starts: `id`, `name`, `enabled`, `type`, `target`, `session` (the open session belonging to it) |
+| `remove_startup_session` | `id` | – (an open session stays open) |
 | `list_sessions` | – | sessions incl. ones the user opened |
 | `close_session` | `session` | – |
 | `rename_session` | `session`, `name` | – |
@@ -257,6 +262,39 @@ on the line side A transmits on, `b_port` on side B's. Frames are `rx` with `pee
 side name. Sending is rejected (`invalidConfig`). If one adapter is unplugged the
 session goes `reconnecting` (the message names the side) while the other keeps
 capturing.
+
+### Port sharing
+
+`share_serial_port` exposes a serial device on the network, like ser2net. In `server`
+mode PortLab listens on `listen_port` (up to 8 clients): everything the device sends
+goes to every client, and data from any client goes to the device. In `client` mode
+PortLab connects to `host:remote_port` and reconnects automatically; while the network
+is down the session is `reconnecting` but the serial side keeps capturing. Bytes are
+forwarded immediately; a client that stops reading (more than 1 MB behind) is
+disconnected with a notice instead of slowing the others down.
+
+`create_virtual_port` does the opposite: it creates a virtual serial port connected
+to a remote device server (`client`) or waiting for one to connect (`server`), so a
+program that only knows COM ports can reach the remote device. The program opens the
+returned `virtualPort` (macOS/Linux: `/tmp/portlab-net-<host>-<port>` by default;
+Windows: install com0com and pass PortLab's end of the pair as `virtual_port`).
+
+- Frames are `rx` with `peer` = the sender: `Device` / `Program` (the local side) or
+  the network address (`ip:port`). `send` with `peer: "Device"` (or `"Program"`) writes
+  to the local side, `peer: "<ip:port>"` to one network peer, no peer to every network
+  peer.
+- `rfc2217: true` speaks RFC 2217 (Telnet COM-PORT-OPTION). On a shared serial port,
+  clients (e.g. pyserial `rfc2217://host:port`, com0com's com2tcp, device-server
+  drivers) can change baud, data bits, parity, stop bits, flow control, DTR/RTS and
+  break, and get modem-line changes; each change is a notice
+  (`192.168.1.20:51734 set 9600 8E1`). On a virtual port, the settings the program
+  sets are sent to the remote (`Program set 9600 8N1 — sent to 192.168.1.50:4001`),
+  and `set_signals` / `send_break` act on the remote port. Without it the connection
+  is plain raw TCP.
+- `auto_start: true` saves the session as a startup session: PortLab opens it again
+  every time it starts (serial ports that are not plugged in yet are retried for a
+  minute). `list_startup_sessions` / `remove_startup_session` manage them. A headless
+  `portlab mcp` does not open startup sessions.
 
 ### Data
 

@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { panels } from "../i18n/panels";
 import { monitor } from "../i18n/monitor";
+import { share } from "../i18n/share";
 
 // Source text of every ui-panels module (Vite glob, so no Node APIs are needed).
 const SOURCES = import.meta.glob(
@@ -15,7 +16,7 @@ const DYNAMIC: Record<string, string[]> = {
   "auto.pattern.hint.": ["text", "regex", "hex"],
   "chart.hint.": ["auto", "kv", "regex"],
   "pstate.": ["connecting", "connected", "reconnecting", "closed", "error"],
-  "workspace.transport.": ["serial", "tcpClient", "tcpServer", "udp", "serialProxy", "serialTap"],
+  "workspace.transport.": ["serial", "tcpClient", "tcpServer", "udp", "serialProxy", "serialTap", "serialShare", "virtualShare"],
 };
 /** Keys owned by ui-core (core.ts) that we deliberately reuse. */
 const EXTERNAL = /^err\./;
@@ -37,6 +38,7 @@ describe("panels i18n", () => {
     for (const k of usedKeys()) {
       if (EXTERNAL.test(k)) continue;
       if (k in monitor.en && k in monitor.vi) continue; // monitor texts (src/i18n/monitor.ts)
+      if (k in share.en && k in share.vi) continue; // sharing + startup texts (src/i18n/share.ts)
       if (!(k in panels.vi)) missing.push(`vi:${k}`);
       if (!(k in panels.en)) missing.push(`en:${k}`);
     }

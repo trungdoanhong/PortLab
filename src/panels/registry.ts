@@ -120,8 +120,10 @@ const BUILTIN: PanelDef[] = [
     component: SignalsPanel,
     keywords: ["signals", "dtr", "rts", "cts", "break", "peer", "client", "tin hieu"],
     initialWidth: 280,
-    // Monitors have no modem lines of their own to drive (tap: receive-only; proxy: mirrored).
-    available: (info) => !["tcpClient", "serialProxy", "serialTap"].includes(info.config.transport.type),
+    // Monitors have no modem lines of their own to drive (tap: receive-only; proxy: mirrored);
+    // shares forward the line settings themselves (RFC 2217).
+    available: (info) =>
+      !["tcpClient", "serialProxy", "serialTap", "serialShare", "virtualShare"].includes(info.config.transport.type),
   },
 ];
 

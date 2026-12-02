@@ -8,12 +8,36 @@ use crate::device;
 use crate::error::{Error, Result};
 use crate::features::{plugins, AutoResponder, Bridges, DecoderRegistry, ScriptRunner};
 use crate::session::SessionManager;
+use crate::transport;
 use crate::types::*;
 use parking_lot::RwLock;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::broadcast;
+
+/// Startup sessions are opened this long after the engine starts.
+const STARTUP_DELAY: Duration = Duration::from_millis(300);
+/// A serial-based startup entry whose port is missing is retried this often…
+const STARTUP_RETRY_EVERY: Duration = Duration::from_secs(5);
+/// …for this long (devices plugged in shortly after PortLab started still start).
+const STARTUP_RETRY_FOR: Duration = Duration::from_secs(60);
+
+/// Options for [`Engine::with_options`].
+#[derive(Debug, Clone)]
+pub struct EngineOptions {
+    /// Open the enabled startup sessions (`startup.json`) shortly after start.
+    /// The desktop app does; a headless MCP server sharing the data folder does not.
+    pub open_startup_sessions: bool,
+}
+
+impl Default for EngineOptions {
+    fn default() -> Self {
+        Self {
+            open_startup_sessions: true,
+        }
+    }
+}
 
 pub struct Engine {
     pub bus: Bus,
@@ -30,7 +54,13 @@ pub struct Engine {
 
 impl Engine {
     /// Must be called from inside a tokio runtime. `data_dir` = app config dir.
+    /// Opens the enabled startup sessions shortly afterwards (see [`EngineOptions`]).
     pub fn new(data_dir: PathBuf) -> Result<Arc<Self>> {
+        Self::with_options(data_dir, EngineOptions::default())
+    }
+
+    /// [`Engine::new`] with options. Must be called from inside a tokio runtime.
+    pub fn with_options(data_dir: PathBuf, opts: EngineOptions) -> Result<Arc<Self>> {
         let bus = Bus::new();
         let config = Arc::new(ConfigStore::new(data_dir)?);
         let settings = config.load_settings();
@@ -47,6 +77,13 @@ impl Engine {
             Duration::from_millis(1000),
             Arc::new(move |p: &mut PortInfo| alias_store.apply_aliases(std::slice::from_mut(p))),
         );
+        if opts.open_startup_sessions {
+            tokio::spawn(open_startup_sessions(
+                sessions.clone(),
+                config.clone(),
+                bus.clone(),
+            ));
+        }
         Ok(Arc::new(Self {
             bus,
             sessions,
@@ -178,6 +215,44 @@ impl Engine {
         self.sessions.file_log_path(id)
     }
 
+    // ── startup sessions ──
+
+    /// Every startup entry, in the saved order.
+    pub fn list_startup_sessions(&self) -> Vec<StartupSession> {
+        self.config.list_startup()
+    }
+
+    /// Inserts or replaces (by id) a startup entry. When `link` is a live session,
+    /// that session's `startup_id` becomes the entry's id (and no other live session
+    /// stays linked to it).
+    pub fn save_startup_session(
+        &self,
+        entry: StartupSession,
+        link: Option<SessionId>,
+    ) -> Result<()> {
+        transport::validate(&entry.config.transport)?;
+        if let Some(id) = link {
+            if self.sessions.info(id).is_none() {
+                return Err(Error::not_found(format!("session {id} does not exist")));
+            }
+        }
+        let startup_id = entry.id.trim().to_string();
+        self.config.save_startup(entry)?;
+        if let Some(id) = link {
+            self.sessions.clear_startup_id(&startup_id);
+            self.sessions.set_startup_id(id, Some(startup_id))?;
+        }
+        Ok(())
+    }
+
+    /// Removes a startup entry (a missing id is not an error); live sessions linked
+    /// to it stay open but are no longer linked.
+    pub fn remove_startup_session(&self, id: &str) -> Result<()> {
+        self.config.remove_startup(id)?;
+        self.sessions.clear_startup_id(id.trim());
+        Ok(())
+    }
+
     // ── settings / profiles / workspaces ──
     pub fn get_settings(&self) -> AppSettings {
         self.settings.read().clone()
@@ -260,5 +335,73 @@ impl Engine {
     /// Called on app exit.
     pub async fn shutdown(&self) {
         self.sessions.close_all().await;
+    }
+}
+
+/// Name of a startup entry in messages.
+fn startup_name(e: &StartupSession) -> String {
+    e.config
+        .name
+        .as_deref()
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| crate::session::manager::default_name(&e.config.transport))
+}
+
+/// Opens one startup entry unless a live session already belongs to it.
+async fn open_startup(sessions: &SessionManager, e: &StartupSession) -> Result<()> {
+    if sessions.session_with_startup_id(&e.id).is_some() {
+        return Ok(());
+    }
+    let id = sessions
+        .open_tagged(e.config.clone(), Some(e.id.clone()))
+        .await?;
+    tracing::info!(session = id, startup = %e.id, name = %startup_name(e), "startup session opened");
+    Ok(())
+}
+
+/// Opens every enabled startup entry, one by one. Serial-based entries that fail
+/// (port not present yet, busy…) are retried every 5 s for a minute.
+async fn open_startup_sessions(sessions: Arc<SessionManager>, config: Arc<ConfigStore>, bus: Bus) {
+    tokio::time::sleep(STARTUP_DELAY).await;
+    let mut retry: Vec<String> = Vec::new();
+    for e in config.list_startup().into_iter().filter(|e| e.enabled) {
+        if let Err(err) = open_startup(&sessions, &e).await {
+            let name = startup_name(&e);
+            tracing::warn!(startup = %e.id, %name, "cannot open startup session: {err}");
+            bus.emit(Event::Error {
+                session: None,
+                code: err.code,
+                message: format!("Startup \"{name}\": {}", err.message),
+            });
+            let serial_based = !transport::ports_used(&e.config.transport).is_empty();
+            if serial_based && err.code != ErrorCode::InvalidConfig {
+                retry.push(e.id.clone());
+            }
+        }
+    }
+    let deadline = tokio::time::Instant::now() + STARTUP_RETRY_FOR;
+    while !retry.is_empty() && tokio::time::Instant::now() < deadline {
+        tokio::time::sleep(STARTUP_RETRY_EVERY).await;
+        let entries = config.list_startup();
+        let mut still = Vec::new();
+        for id in retry {
+            // Removed, disabled or opened by the user meanwhile: stop retrying.
+            let Some(e) = entries.iter().find(|e| e.id == id && e.enabled) else {
+                continue;
+            };
+            match open_startup(&sessions, e).await {
+                Ok(()) => {}
+                Err(err) => {
+                    tracing::debug!(startup = %id, "startup session retry failed: {err}");
+                    still.push(id);
+                }
+            }
+        }
+        retry = still;
+    }
+    for id in retry {
+        tracing::warn!(startup = %id, "gave up opening startup session after {} s", STARTUP_RETRY_FOR.as_secs());
     }
 }

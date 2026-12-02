@@ -67,7 +67,6 @@ pub(crate) enum SignalSink {
     /// Do not poll the lines at all.
     Off,
     /// Hand every change (and the first reading) to a callback.
-    #[cfg_attr(unix, allow(dead_code))] // only the com0com proxy (Windows) uses it
     Call(Arc<dyn Fn(ModemSignals) + Send + Sync>),
 }
 
@@ -251,7 +250,6 @@ impl SerialHandle {
     }
 
     /// Current line settings (including changes made by [`Self::reconfigure`]).
-    #[cfg_attr(not(unix), allow(dead_code))]
     pub fn config(&self) -> SerialConfig {
         self.shared.cfg.lock().clone()
     }
@@ -268,7 +266,6 @@ impl SerialHandle {
     /// Applies new line settings (baud, data bits, parity, stop bits, flow) to the
     /// open port; they are also used when the device is reopened after an unplug.
     /// While the device is gone the settings are only stored.
-    #[cfg_attr(not(unix), allow(dead_code))] // used by the PTY mirror (unix)
     pub fn reconfigure(&self, new: &SerialConfig) -> Result<()> {
         {
             let mut cfg = self.shared.cfg.lock();
@@ -286,7 +283,6 @@ impl SerialHandle {
     }
 
     /// Sets DTR/RTS (re-applied after a reconnect).
-    #[cfg_attr(unix, allow(dead_code))] // only the com0com proxy (Windows) uses it
     pub fn set_lines(&self, dtr: Option<bool>, rts: Option<bool>) -> Result<()> {
         {
             let mut lines = self.shared.lines.lock();
@@ -305,6 +301,43 @@ impl SerialHandle {
                 p.write_request_to_send(level).map_err(lines_error)?;
             }
             Ok(())
+        })
+    }
+
+    /// Last requested DTR / RTS levels (None = never set: driver default).
+    pub fn lines(&self) -> (Option<bool>, Option<bool>) {
+        *self.shared.lines.lock()
+    }
+
+    /// Starts (true) or ends (false) a break condition on the TX line.
+    pub fn set_break(&self, on: bool) -> Result<()> {
+        with_port(&self.shared, |p| {
+            if on {
+                p.set_break().map_err(lines_error)
+            } else {
+                p.clear_break().map_err(lines_error)
+            }
+        })
+    }
+
+    /// Discards data received but not read (`input`) and/or written but not yet
+    /// transmitted (`output`).
+    pub fn purge(&self, input: bool, output: bool) -> Result<()> {
+        let which = match (input, output) {
+            (true, true) => serialport::ClearBuffer::All,
+            (true, false) => serialport::ClearBuffer::Input,
+            (false, true) => serialport::ClearBuffer::Output,
+            (false, false) => return Ok(()),
+        };
+        with_port(&self.shared, |p| {
+            p.clear(which).map_err(|e| {
+                let mut err = Error::from(e);
+                err.message = format!(
+                    "{}: cannot purge buffers: {}",
+                    self.shared.name, err.message
+                );
+                err
+            })
         })
     }
 }
@@ -354,7 +387,6 @@ fn flow_of(cfg: &SerialConfig) -> serialport::FlowControl {
 }
 
 /// Changes the line settings of an open port.
-#[cfg_attr(not(unix), allow(dead_code))]
 fn apply_settings(p: &mut dyn SerialPort, cfg: &SerialConfig) -> Result<()> {
     let data_bits = data_bits_of(cfg)?;
     let stop_bits = stop_bits_of(cfg)?;

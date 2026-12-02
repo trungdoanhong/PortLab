@@ -25,7 +25,9 @@ import { pickSavePath } from "../lib/dialog";
 import { fileStamp } from "../lib/format";
 import { prefillSerial } from "../screens/Start/startStore";
 import { monitorTitle } from "../lib/monitor";
+import { shareTitle } from "../lib/share";
 import { useMonitor } from "./monitor";
+import { relinkStartup } from "./startup";
 
 const zeroStats = (): Stats => ({
   txBytes: 0,
@@ -55,6 +57,9 @@ export function transportLabel(
     case "serialProxy":
     case "serialTap":
       return monitorTitle(cfg, ports);
+    case "serialShare":
+    case "virtualShare":
+      return shareTitle(cfg, ports);
   }
 }
 
@@ -197,6 +202,7 @@ export async function reconnect(
       });
     moveSendPrefs(id, newId);
     useMonitor.getState().move(id, newId);
+    if (old.info.startupId && !info.startupId) void relinkStartup(old.info.startupId, newId);
     useMcp.getState().moveAiMark(id, newId);
     frames.drop(id);
     forgetSession(id);

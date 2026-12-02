@@ -1,6 +1,8 @@
 use super::fsutil::{atomic_write, io_error, quarantine, strip_bom};
 use crate::error::{Error, Result};
-use crate::types::{now_us, AppSettings, DeviceKey, DeviceProfile, PortAlias, PortInfo};
+use crate::types::{
+    now_us, AppSettings, DeviceKey, DeviceProfile, PortAlias, PortInfo, StartupSession,
+};
 use parking_lot::Mutex;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -11,6 +13,7 @@ use std::path::{Path, PathBuf};
 const SETTINGS_FILE: &str = "settings.json";
 const PROFILES_FILE: &str = "profiles.json";
 const ALIASES_FILE: &str = "aliases.json";
+const STARTUP_FILE: &str = "startup.json";
 /// Longest accepted port alias / note (characters).
 pub const MAX_ALIAS_LEN: usize = 64;
 pub const MAX_ALIAS_NOTE_LEN: usize = 500;
@@ -37,6 +40,8 @@ pub struct ConfigStore {
     /// Sorted by `last_used`, most recent first.
     profiles: Mutex<Vec<DeviceProfile>>,
     aliases: Mutex<Vec<PortAlias>>,
+    /// Sessions opened automatically when PortLab starts, in the user's order.
+    startup: Mutex<Vec<StartupSession>>,
 }
 
 impl ConfigStore {
@@ -53,11 +58,13 @@ impl ConfigStore {
         let settings = load_settings_file(&dir.join(SETTINGS_FILE));
         let profiles = load_profiles_file(&dir.join(PROFILES_FILE));
         let aliases = load_aliases_file(&dir.join(ALIASES_FILE));
+        let startup = load_startup_file(&dir.join(STARTUP_FILE));
         Ok(Self {
             dir,
             settings: Mutex::new(settings),
             profiles: Mutex::new(profiles),
             aliases: Mutex::new(aliases),
+            startup: Mutex::new(startup),
         })
     }
 
@@ -152,6 +159,46 @@ impl ConfigStore {
         write_json(&self.dir.join(PROFILES_FILE), &next)?;
         *cache = next;
         Ok(())
+    }
+
+    // ── startup sessions ──
+
+    /// Every startup entry (enabled or not), in the saved order.
+    pub fn list_startup(&self) -> Vec<StartupSession> {
+        self.startup.lock().clone()
+    }
+
+    /// Inserts `entry`, or replaces the entry with the same id (keeping its place).
+    /// An empty id → `InvalidInput`.
+    pub fn save_startup(&self, entry: StartupSession) -> Result<()> {
+        let mut entry = entry;
+        entry.id = entry.id.trim().to_string();
+        if entry.id.is_empty() {
+            return Err(Error::invalid_input("startup session id is empty"));
+        }
+        let mut cache = self.startup.lock();
+        let mut next = cache.clone();
+        match next.iter_mut().find(|e| e.id == entry.id) {
+            Some(slot) => *slot = entry,
+            None => next.push(entry),
+        }
+        write_json(&self.dir.join(STARTUP_FILE), &next)?;
+        *cache = next;
+        Ok(())
+    }
+
+    /// Removes the entry with this id. Returns whether it existed (a missing id is
+    /// not an error).
+    pub fn remove_startup(&self, id: &str) -> Result<bool> {
+        let id = id.trim();
+        let mut cache = self.startup.lock();
+        if !cache.iter().any(|e| e.id == id) {
+            return Ok(false);
+        }
+        let next: Vec<StartupSession> = cache.iter().filter(|e| e.id != id).cloned().collect();
+        write_json(&self.dir.join(STARTUP_FILE), &next)?;
+        *cache = next;
+        Ok(true)
     }
 
     // ── port aliases ──
@@ -372,6 +419,40 @@ fn salvage_object<T: DeserializeOwned + Serialize + Clone>(
 }
 
 // ───────────────────────────── profiles ─────────────────────────────
+
+/// Invalid entries are dropped (the original file is kept as `*.corrupt-<ts>`).
+fn load_startup_file(path: &Path) -> Vec<StartupSession> {
+    let Some(value) = read_json_value(path) else {
+        return Vec::new();
+    };
+    let Value::Array(items) = value else {
+        quarantine(path);
+        return Vec::new();
+    };
+    let total = items.len();
+    let mut seen = std::collections::HashSet::new();
+    let entries: Vec<StartupSession> = items
+        .into_iter()
+        .filter_map(|v| match serde_json::from_value::<StartupSession>(v) {
+            Ok(e) if !e.id.trim().is_empty() && seen.insert(e.id.clone()) => Some(e),
+            Ok(e) => {
+                tracing::warn!("startup: dropping entry with empty/duplicate id {:?}", e.id);
+                None
+            }
+            Err(e) => {
+                tracing::warn!("startup: dropping invalid entry: {e}");
+                None
+            }
+        })
+        .collect();
+    if entries.len() != total {
+        quarantine(path);
+        if let Err(e) = write_json(path, &entries) {
+            tracing::warn!("could not rewrite {}: {e}", path.display());
+        }
+    }
+    entries
+}
 
 fn load_profiles_file(path: &Path) -> Vec<DeviceProfile> {
     let Some(value) = read_json_value(path) else {

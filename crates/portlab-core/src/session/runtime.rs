@@ -12,8 +12,8 @@ use crate::pipeline::{Framer, StatsTracker};
 use crate::store::{FileLogger, LogRing};
 use crate::transport::{Transport, TransportEvent};
 use crate::types::{
-    now_us, Direction, Event, Frame, Framing, SessionConfig, SessionId, SessionInfo, SessionState,
-    Target, Timestamp, TransportConfig, MAX_FRAME_LEN,
+    now_us, Direction, Event, Frame, Framing, SerialConfig, SessionConfig, SessionId, SessionInfo,
+    SessionState, Target, Timestamp, TransportConfig, MAX_FRAME_LEN,
 };
 use parking_lot::Mutex;
 use std::collections::HashMap;
@@ -38,6 +38,8 @@ pub(super) struct Meta {
     pub config: SessionConfig,
     pub state: SessionState,
     pub peers: Vec<String>,
+    /// Startup entry this session was opened from / is linked to.
+    pub startup_id: Option<String>,
 }
 
 struct FileLog {
@@ -105,9 +107,15 @@ impl Session {
     }
 
     pub fn info(&self) -> SessionInfo {
-        let (name, config, state, peers) = {
+        let (name, config, state, peers, startup_id) = {
             let m = self.meta.lock();
-            (m.name.clone(), m.config.clone(), m.state, m.peers.clone())
+            (
+                m.name.clone(),
+                m.config.clone(),
+                m.state,
+                m.peers.clone(),
+                m.startup_id.clone(),
+            )
         };
         let stats = self.rec.lock().stats.snapshot(now_us());
         SessionInfo {
@@ -117,6 +125,7 @@ impl Session {
             state,
             stats,
             peers,
+            startup_id,
         }
     }
 
@@ -422,11 +431,17 @@ fn handle_event(s: &Session, framers: &mut Framers, ev: TransportEvent) {
                 message,
             });
         }
-        TransportEvent::DeviceSettings(device) => {
-            if let TransportConfig::SerialProxy(c) = &mut s.meta.lock().config.transport {
-                c.device = device;
+        TransportEvent::DeviceSettings(device) => match &mut s.meta.lock().config.transport {
+            TransportConfig::SerialProxy(c) => c.device = device,
+            TransportConfig::SerialShare(c) => c.device = device,
+            TransportConfig::VirtualShare(c) => {
+                c.line = SerialConfig {
+                    port: c.line.port.clone(),
+                    ..device
+                }
             }
-        }
+            _ => {}
+        },
     }
 }
 

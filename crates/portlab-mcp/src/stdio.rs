@@ -76,7 +76,13 @@ pub async fn run_stdio(opts: StdioOptions) -> Result<(), BoxError> {
 
 async fn run_headless(dir: &Path) -> Result<(), BoxError> {
     std::fs::create_dir_all(dir)?;
-    let engine = portlab_core::Engine::new(dir.to_path_buf())?;
+    // Startup sessions belong to the app: a headless server must not grab their ports.
+    let engine = portlab_core::Engine::with_options(
+        dir.to_path_buf(),
+        portlab_core::EngineOptions {
+            open_startup_sessions: false,
+        },
+    )?;
     let activity: crate::ActivityFn = Arc::new(|a: McpActivity| {
         tracing::info!(tool = %a.tool, ok = a.ok, "{}", a.summary);
     });

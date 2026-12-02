@@ -125,6 +125,11 @@ export function transportPorts(tr: TransportConfig): string[] {
       return [tr.device.port];
     case "serialTap":
       return [tr.a.port, tr.b.port];
+    case "serialShare":
+      return [tr.device.port];
+    case "virtualShare":
+      // Windows: the com0com end PortLab opens is a real COM port.
+      return tr.virtualPort && !tr.virtualPort.startsWith("/") ? [tr.virtualPort] : [];
     default:
       return [];
   }

@@ -14,6 +14,6 @@ pub mod transport;
 pub mod types;
 
 pub use bus::Bus;
-pub use engine::Engine;
+pub use engine::{Engine, EngineOptions};
 pub use error::{Error, Result};
 pub use types::*;

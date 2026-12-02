@@ -25,14 +25,34 @@ pub(crate) fn spawn_merge(
     out: EventTx,
     still: &'static str,
 ) -> JoinHandle<()> {
-    tokio::spawn(merge(a, b, out, still))
+    spawn_merge_from(a, b, out, still, [None, None])
 }
 
-async fn merge(a: SideEvents, b: SideEvents, out: EventTx, still: &'static str) {
+/// Like [`spawn_merge`], with sides that start down (`Some(why)`, e.g. a network
+/// connection that is still being made). When such a side comes up for the first
+/// time its own message is used ("connected to …") instead of "side is back".
+pub(crate) fn spawn_merge_from(
+    a: SideEvents,
+    b: SideEvents,
+    out: EventTx,
+    still: &'static str,
+    initially_down: [Option<String>; 2],
+) -> JoinHandle<()> {
+    tokio::spawn(merge(a, b, out, still, initially_down))
+}
+
+async fn merge(
+    a: SideEvents,
+    b: SideEvents,
+    out: EventTx,
+    still: &'static str,
+    initially_down: [Option<String>; 2],
+) {
     let names = [a.name, b.name];
     let (mut ra, mut rb) = (Some(a.rx), Some(b.rx));
     // Why each side is down (None = up).
-    let mut down: [Option<String>; 2] = [None, None];
+    let mut down = initially_down;
+    let mut ever_up = [down[0].is_none(), down[1].is_none()];
 
     loop {
         let (side, ev) = tokio::select! {
@@ -50,11 +70,19 @@ async fn merge(a: SideEvents, b: SideEvents, out: EventTx, still: &'static str) 
         };
         let ev = match ev {
             TransportEvent::State { state, message } => {
-                down[side] = match state {
-                    SessionState::Connected | SessionState::Connecting => None,
-                    _ => Some(message.unwrap_or_else(|| "disconnected".into())),
+                let up = matches!(state, SessionState::Connected | SessionState::Connecting);
+                let first_up = up && !ever_up[side];
+                ever_up[side] |= up;
+                down[side] = if up {
+                    None
+                } else {
+                    Some(message.clone().unwrap_or_else(|| "disconnected".into()))
                 };
-                let (state, message) = combined(&names, &down, side, still);
+                let (state, mut combined_msg) = combined(&names, &down, side, still);
+                if first_up && state == SessionState::Connected {
+                    combined_msg = message.unwrap_or_else(|| "connected".into());
+                }
+                let message = combined_msg;
                 TransportEvent::State {
                     state,
                     message: Some(message),

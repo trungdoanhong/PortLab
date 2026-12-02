@@ -3,7 +3,7 @@
 use crate::params::EncodingArg;
 use portlab_core::pipeline::{escape_for_display, to_hex};
 use portlab_core::{
-    Direction, Frame, PortInfo, SerialConfig, SessionInfo, SessionState, TransportConfig,
+    Direction, Frame, PortInfo, SerialConfig, SessionInfo, SessionState, ShareNet, TransportConfig,
 };
 use serde_json::{json, Map, Value};
 
@@ -101,7 +101,8 @@ pub fn frames_json(frames: &[Frame], enc: EncodingArg) -> (Vec<Value>, Option<u6
     (out, last, false)
 }
 
-/// "serial", "tcpClient", "tcpServer", "udp", "serialProxy", "serialTap".
+/// "serial", "tcpClient", "tcpServer", "udp", "serialProxy", "serialTap", "serialShare",
+/// "virtualShare".
 pub fn transport_kind(t: &TransportConfig) -> &'static str {
     match t {
         TransportConfig::Serial(_) => "serial",
@@ -110,6 +111,8 @@ pub fn transport_kind(t: &TransportConfig) -> &'static str {
         TransportConfig::Udp(_) => "udp",
         TransportConfig::SerialProxy(_) => "serialProxy",
         TransportConfig::SerialTap(_) => "serialTap",
+        TransportConfig::SerialShare(_) => "serialShare",
+        TransportConfig::VirtualShare(_) => "virtualShare",
     }
 }
 
@@ -123,8 +126,22 @@ fn line(c: &SerialConfig) -> String {
     format!("{} {}{}{}", c.baud, c.data_bits, parity, c.stop_bits)
 }
 
+/// "tcp server 0.0.0.0:5000" / "tcp 10.0.0.5:4001" (+ " rfc2217").
+fn share_net(n: &ShareNet, rfc2217: bool) -> String {
+    let net = match n {
+        ShareNet::TcpServer { bind, port, .. } => format!("tcp server {bind}:{port}"),
+        ShareNet::TcpClient { host, port, .. } => format!("tcp {host}:{port}"),
+    };
+    if rfc2217 {
+        format!("{net} rfc2217")
+    } else {
+        net
+    }
+}
+
 /// "COM3 @ 115200 8N1", "tcp 192.168.1.5:23", "tcp server 0.0.0.0:5000", "udp 0.0.0.0:9000 → 10.0.0.2:9000",
-/// "proxy App=/tmp/portlab-x ⇄ Device=/dev/x @ 115200 8N1", "tap A=/dev/a B=/dev/b @ 9600 8N1".
+/// "proxy App=/tmp/portlab-x ⇄ Device=/dev/x @ 115200 8N1", "tap A=/dev/a B=/dev/b @ 9600 8N1",
+/// "share /dev/x @ 115200 8N1 ⇄ tcp server 0.0.0.0:5000", "virtual /tmp/portlab-net-h-1 ⇄ tcp h:1".
 pub fn transport_target(t: &TransportConfig) -> String {
     match t {
         TransportConfig::Serial(c) => format!("{} @ {}", c.port, line(c)),
@@ -144,6 +161,17 @@ pub fn transport_target(t: &TransportConfig) -> String {
             c.b.port,
             line(&c.a)
         ),
+        TransportConfig::SerialShare(c) => format!(
+            "share {} @ {} ⇄ {}",
+            c.device.port,
+            line(&c.device),
+            share_net(&c.net, c.rfc2217)
+        ),
+        TransportConfig::VirtualShare(c) => format!(
+            "virtual {} ⇄ {}",
+            c.virtual_port.as_deref().unwrap_or("?"),
+            share_net(&c.net, c.rfc2217)
+        ),
         TransportConfig::TcpClient(c) => format!("tcp {}:{}", c.host, c.port),
         TransportConfig::TcpServer(c) => format!("tcp server {}:{}", c.bind, c.port),
         TransportConfig::Udp(c) => match (&c.remote_host, c.remote_port) {
@@ -154,7 +182,7 @@ pub fn transport_target(t: &TransportConfig) -> String {
 }
 
 pub fn session_json(s: &SessionInfo) -> Value {
-    json!({
+    let mut v = json!({
         "id": s.id,
         "name": s.name,
         "type": transport_kind(&s.config.transport),
@@ -170,7 +198,11 @@ pub fn session_json(s: &SessionInfo) -> Value {
             "errors": s.stats.errors,
         },
         "config": s.config.transport,
-    })
+    });
+    if let (Some(id), Some(m)) = (&s.startup_id, v.as_object_mut()) {
+        m.insert("startupId".into(), json!(id));
+    }
+    v
 }
 
 pub fn port_json(p: &PortInfo, in_use_by: Option<u32>) -> Value {

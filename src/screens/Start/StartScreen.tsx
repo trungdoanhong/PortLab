@@ -1,11 +1,12 @@
 // First screen: pick a device (or a network endpoint) and connect.
-import { IconEye, IconFolderOpen, IconLayoutGrid, IconPlug, IconWorld } from "@tabler/icons-react";
+import { IconEye, IconFolderOpen, IconLayoutGrid, IconPlug, IconShare, IconWorld } from "@tabler/icons-react";
 import { useT } from "../../i18n";
 import { runCommand } from "../../lib/palette";
 import { Segmented } from "../../components/common/controls";
 import { SerialPanel } from "./SerialPanel";
 import { NetworkPanel } from "./NetworkPanel";
 import { MonitorPanel } from "./MonitorPanel";
+import { SharePanel } from "./SharePanel";
 import { useStart, type StartTab } from "./startStore";
 import "./Start.css";
 
@@ -22,7 +23,13 @@ export function StartScreen() {
             {t("start.title")}
           </h1>
           <p className="start-sub">
-            {tab === "serial" ? t("start.subtitle") : tab === "network" ? t("start.subtitleNet") : t("mon.subtitle")}
+            {tab === "serial"
+              ? t("start.subtitle")
+              : tab === "network"
+                ? t("start.subtitleNet")
+                : tab === "monitor"
+                  ? t("mon.subtitle")
+                  : t("share.subtitle")}
           </p>
         </header>
 
@@ -60,10 +67,28 @@ export function StartScreen() {
               ),
               title: t("mon.tabTitle"),
             },
+            {
+              value: "share",
+              label: (
+                <>
+                  <IconShare size={15} aria-hidden />
+                  {t("share.tab")}
+                </>
+              ),
+              title: t("share.tabTitle"),
+            },
           ]}
         />
 
-        {tab === "serial" ? <SerialPanel /> : tab === "network" ? <NetworkPanel /> : <MonitorPanel />}
+        {tab === "serial" ? (
+          <SerialPanel />
+        ) : tab === "network" ? (
+          <NetworkPanel />
+        ) : tab === "monitor" ? (
+          <MonitorPanel />
+        ) : (
+          <SharePanel />
+        )}
 
         <nav className="start-links" aria-label={t("start.more")}>
           <button type="button" className="start-link" onClick={() => runCommand("workspace.open")}>
