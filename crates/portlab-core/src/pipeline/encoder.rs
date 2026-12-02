@@ -112,7 +112,7 @@ fn parse_hex_impl(s: &str, wildcard: bool) -> Result<Vec<Option<u8>>> {
                 tok.text, tok.col
             )));
         }
-        for (k, pair) in chars.chunks_exact(2).enumerate() {
+        for (k, pair) in chars.as_chunks::<2>().0.iter().enumerate() {
             match (pair[0], pair[1]) {
                 ('?', '?') => out.push(None),
                 (a, b) => match (hex_val(a), hex_val(b)) {

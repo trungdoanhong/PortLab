@@ -182,7 +182,12 @@ fn decode_pdu(pdu: &[u8], base: usize, out: &mut Vec<DecodedField>) -> Pdu {
                     }
                     p.detail = format!("→ {bc} byte(s): {}", hex_str(data, SUMMARY_VALUES));
                 } else {
-                    let regs: Vec<u16> = data.chunks_exact(2).map(|c| be16(c, 0)).collect();
+                    let regs: Vec<u16> = data
+                        .as_chunks::<2>()
+                        .0
+                        .iter()
+                        .map(|c| u16::from_be_bytes(*c))
+                        .collect();
                     for (i, r) in regs.iter().enumerate() {
                         out.push(field(
                             format!("Register[{i}]"),
@@ -266,7 +271,12 @@ fn decode_pdu(pdu: &[u8], base: usize, out: &mut Vec<DecodedField>) -> Pdu {
                     }
                     p.detail = format!("request start={start} qty={qty}");
                 } else {
-                    let regs: Vec<u16> = data.chunks_exact(2).map(|c| be16(c, 0)).collect();
+                    let regs: Vec<u16> = data
+                        .as_chunks::<2>()
+                        .0
+                        .iter()
+                        .map(|c| u16::from_be_bytes(*c))
+                        .collect();
                     for (i, r) in regs.iter().enumerate() {
                         out.push(field(
                             format!("Register[{i}]"),
