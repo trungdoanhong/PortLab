@@ -601,40 +601,55 @@ impl AppLoop {
             if self.mirror && Instant::now() >= next_mirror {
                 next_mirror = Instant::now() + MIRROR_POLL;
                 if let Ok(now) = self.pty.line_settings() {
-                    if last != Some(now) {
-                        last = Some(now);
-                        if !self.apply_settings(now) {
-                            break;
+                    match last {
+                        // First successful read is the baseline (the PTY starts at the device's settings).
+                        None => last = Some(now),
+                        Some(prev) if prev != now => {
+                            last = Some(now);
+                            if !self.apply_settings(prev, now) {
+                                break;
+                            }
                         }
+                        Some(_) => {}
                     }
                 }
             }
         }
     }
 
-    /// Applies the program's new line settings to the device. False = session gone.
-    fn apply_settings(&self, s: LineSettings) -> bool {
+    /// Applies what the program changed (`prev` → `s`) to the device. Only fields that
+    /// actually changed are applied: some kernels (Linux) normalise PTY settings (always
+    /// 8 data bits, no parity), and those normalised values must never overwrite the
+    /// device's real settings. False = session gone.
+    fn apply_settings(&self, prev: LineSettings, s: LineSettings) -> bool {
         let port = self.dev.port_name().to_string();
         let current = self.dev.config();
-        let baud = match s.baud {
-            // B0 = "hang up": not a rate; keep the current one.
-            Some(0) => current.baud,
-            Some(b) => b,
-            None => {
-                return self.notice(format!(
-                    "{} set a baud rate PortLab cannot read (speed code {}) — {port} unchanged",
-                    self.app_name, s.raw_speed
-                ));
-            }
-        };
-        let wanted = SerialConfig {
-            baud,
-            data_bits: s.data_bits,
-            parity: s.parity,
-            stop_bits: s.stop_bits,
-            flow: s.flow,
-            ..current.clone()
-        };
+        let mut wanted = current.clone();
+        if s.baud != prev.baud || s.raw_speed != prev.raw_speed {
+            wanted.baud = match s.baud {
+                // B0 = "hang up": not a rate; keep the current one.
+                Some(0) => current.baud,
+                Some(b) => b,
+                None => {
+                    return self.notice(format!(
+                        "{} set a baud rate PortLab cannot read (speed code {}) — {port} unchanged",
+                        self.app_name, s.raw_speed
+                    ));
+                }
+            };
+        }
+        if s.data_bits != prev.data_bits {
+            wanted.data_bits = s.data_bits;
+        }
+        if s.parity != prev.parity {
+            wanted.parity = s.parity;
+        }
+        if s.stop_bits != prev.stop_bits {
+            wanted.stop_bits = s.stop_bits;
+        }
+        if s.flow != prev.flow {
+            wanted.flow = s.flow;
+        }
         if wanted == current {
             return true;
         }

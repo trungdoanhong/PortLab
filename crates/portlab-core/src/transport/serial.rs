@@ -251,6 +251,7 @@ impl SerialHandle {
     }
 
     /// Current line settings (including changes made by [`Self::reconfigure`]).
+    #[cfg_attr(not(unix), allow(dead_code))]
     pub fn config(&self) -> SerialConfig {
         self.shared.cfg.lock().clone()
     }
@@ -267,6 +268,7 @@ impl SerialHandle {
     /// Applies new line settings (baud, data bits, parity, stop bits, flow) to the
     /// open port; they are also used when the device is reopened after an unplug.
     /// While the device is gone the settings are only stored.
+    #[cfg_attr(not(unix), allow(dead_code))] // used by the PTY mirror (unix)
     pub fn reconfigure(&self, new: &SerialConfig) -> Result<()> {
         {
             let mut cfg = self.shared.cfg.lock();
@@ -352,6 +354,7 @@ fn flow_of(cfg: &SerialConfig) -> serialport::FlowControl {
 }
 
 /// Changes the line settings of an open port.
+#[cfg_attr(not(unix), allow(dead_code))]
 fn apply_settings(p: &mut dyn SerialPort, cfg: &SerialConfig) -> Result<()> {
     let data_bits = data_bits_of(cfg)?;
     let stop_bits = stop_bits_of(cfg)?;

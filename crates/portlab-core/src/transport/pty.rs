@@ -381,7 +381,12 @@ mod tests {
         assert!(pty.path.starts_with("/dev/"), "{}", pty.path);
         let s = pty.line_settings().unwrap();
         assert_eq!(s.baud, Some(9600));
-        assert_eq!((s.data_bits, s.parity, s.stop_bits), (7, Parity::Even, 2));
+        // Linux normalises PTY data bits/parity to 8N; macOS keeps what was set.
+        if cfg!(target_os = "linux") {
+            assert_eq!(s.stop_bits, 2);
+        } else {
+            assert_eq!((s.data_bits, s.parity, s.stop_bits), (7, Parity::Even, 2));
+        }
         assert_eq!(s.flow, FlowControl::None);
 
         // Program side writes → master reads.

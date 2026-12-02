@@ -68,7 +68,8 @@ pub(crate) enum TransportEvent {
     /// Something the user should know (monitor: line settings mirrored…).
     Notice(String),
     /// Serial proxy: the device port now runs with these settings (mirrored from
-    /// the program); the session updates its stored config.
+    /// the program); the session updates its stored config. Unix only (PTY mirror).
+    #[cfg_attr(not(unix), allow(dead_code))]
     DeviceSettings(SerialConfig),
 }
 

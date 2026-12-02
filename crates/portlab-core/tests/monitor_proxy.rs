@@ -141,13 +141,24 @@ async fn proxy_injection_mirror_and_reopen() {
     let Event::Notice { message, .. } = ev else {
         unreachable!()
     };
-    assert!(message.contains("App set 9600 8E1"), "{message}");
+    // Linux PTYs normalise data bits/parity (always 8N), so only the baud is seen there.
+    if cfg!(target_os = "linux") {
+        assert!(message.contains("App set 9600"), "{message}");
+    } else {
+        assert!(message.contains("App set 9600 8E1"), "{message}");
+    }
     assert!(message.contains(&dev.path), "{message}");
     let deadline = Instant::now() + WAIT;
     loop {
         if let TransportConfig::SerialProxy(c) = &mgr.info(id).unwrap().config.transport {
             if c.device.baud == 9600 {
-                assert_eq!(c.device.parity, Parity::Even);
+                // On Linux the program's parity is invisible, and the device keeps its own.
+                let expected = if cfg!(target_os = "linux") {
+                    Parity::None
+                } else {
+                    Parity::Even
+                };
+                assert_eq!(c.device.parity, expected);
                 assert_eq!(c.device.port, dev.path);
                 break;
             }
