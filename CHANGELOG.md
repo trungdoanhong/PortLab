@@ -9,6 +9,11 @@ the GitHub release notes, so keep the heading format.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-02
+
+First public release with signed automatic updates: future versions install from
+**Settings → Check for updates** (or the notice that appears on start).
+
 ### Changed
 
 - **Text view is the new default**: the terminal area renders the stream like a real
@@ -78,5 +83,6 @@ First public release.
 - `vdev` virtual device tool for testing without hardware (PTY serial, TCP, UDP;
   echo, AT modem, Modbus RTU/TCP slave, NMEA GPS, throughput stream).
 
-[Unreleased]: https://github.com/trungdoanhong/PortLab/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/trungdoanhong/PortLab/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/trungdoanhong/PortLab/releases/tag/v1.1.0
 [1.0.0]: https://github.com/trungdoanhong/PortLab/releases/tag/v1.0.0
