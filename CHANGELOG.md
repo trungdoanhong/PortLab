@@ -9,6 +9,13 @@ the GitHub release notes, so keep the heading format.
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-02
+
+### Fixed
+
+- Settings and the command palette can be opened from the start screen: their buttons were only
+  in the tab bar, which is hidden until a connection is open.
+
 ## [1.2.0] - 2026-12-02
 
 ### Added
@@ -102,7 +109,8 @@ First public release.
 - `vdev` virtual device tool for testing without hardware (PTY serial, TCP, UDP;
   echo, AT modem, Modbus RTU/TCP slave, NMEA GPS, throughput stream).
 
-[Unreleased]: https://github.com/trungdoanhong/PortLab/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/trungdoanhong/PortLab/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/trungdoanhong/PortLab/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/trungdoanhong/PortLab/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/trungdoanhong/PortLab/releases/tag/v1.1.0
 [1.0.0]: https://github.com/trungdoanhong/PortLab/releases/tag/v1.0.0
