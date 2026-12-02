@@ -3034,7 +3034,7 @@ dependencies = [
 
 [[package]]
 name = "portlab"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "base64 0.22.1",
  "portlab-core",
@@ -3057,7 +3057,7 @@ dependencies = [
 
 [[package]]
 name = "portlab-core"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -3101,7 +3101,7 @@ dependencies = [
 
 [[package]]
 name = "portlab-virtual-device"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "anyhow",
  "clap",

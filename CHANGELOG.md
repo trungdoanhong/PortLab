@@ -9,6 +9,8 @@ the GitHub release notes, so keep the heading format.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-02
+
 ### Added
 
 - **Port sharing**: a fourth tab on the start screen, **Share** (Ctrl/Cmd+K → *Share a COM
@@ -100,6 +102,7 @@ First public release.
 - `vdev` virtual device tool for testing without hardware (PTY serial, TCP, UDP;
   echo, AT modem, Modbus RTU/TCP slave, NMEA GPS, throughput stream).
 
-[Unreleased]: https://github.com/trungdoanhong/PortLab/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/trungdoanhong/PortLab/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/trungdoanhong/PortLab/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/trungdoanhong/PortLab/releases/tag/v1.1.0
 [1.0.0]: https://github.com/trungdoanhong/PortLab/releases/tag/v1.0.0
