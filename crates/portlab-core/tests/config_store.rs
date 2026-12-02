@@ -2,8 +2,8 @@
 
 use portlab_core::config::ConfigStore;
 use portlab_core::{
-    AppSettings, DeviceKey, DeviceProfile, ErrorCode, Framing, Parity, SerialConfig, Theme,
-    ViewSettings,
+    AppSettings, DeviceKey, DeviceProfile, ErrorCode, Framing, Parity, PortInfo, PortKind,
+    SerialConfig, Theme, ViewSettings,
 };
 use std::fs;
 use std::path::Path;
@@ -331,4 +331,113 @@ fn concurrent_saves_are_consistent() {
     assert_eq!(store.list_profiles().len(), 60);
     let reopened = ConfigStore::new(tmp.path().to_path_buf()).unwrap();
     assert_eq!(reopened.list_profiles().len(), 60);
+}
+
+// ── port aliases ──
+
+fn akey(vid: Option<u16>, pid: Option<u16>, serial: Option<&str>, port: &str) -> DeviceKey {
+    DeviceKey {
+        vid,
+        pid,
+        serial_number: serial.map(str::to_string),
+        port: Some(port.to_string()),
+    }
+}
+
+fn port_info(name: &str, vid: Option<u16>, pid: Option<u16>, serial: Option<&str>) -> PortInfo {
+    PortInfo {
+        name: name.into(),
+        kind: PortKind::Usb,
+        vid,
+        pid,
+        serial_number: serial.map(str::to_string),
+        manufacturer: None,
+        product: None,
+        friendly_name: name.into(),
+        chip: None,
+        alias: None,
+        alias_note: None,
+    }
+}
+
+#[test]
+fn alias_with_serial_follows_the_device_to_another_port() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = ConfigStore::new(dir.path().to_path_buf()).unwrap();
+    store
+        .set_alias(
+            &akey(Some(0x10c4), Some(0xea60), Some("A1"), "COM3"),
+            Some("Bench PLC"),
+            Some("left rack"),
+        )
+        .unwrap();
+    let mut ports = vec![
+        port_info("COM7", Some(0x10c4), Some(0xea60), Some("A1")),
+        port_info("COM8", Some(0x10c4), Some(0xea60), Some("B2")),
+    ];
+    store.apply_aliases(&mut ports);
+    assert_eq!(ports[0].alias.as_deref(), Some("Bench PLC"));
+    assert_eq!(ports[0].alias_note.as_deref(), Some("left rack"));
+    assert_eq!(
+        ports[1].alias, None,
+        "another adapter of the same model must not get the name"
+    );
+}
+
+#[test]
+fn alias_without_serial_is_tied_to_model_and_port() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = ConfigStore::new(dir.path().to_path_buf()).unwrap();
+    store
+        .set_alias(
+            &akey(Some(0x1a86), Some(0x7523), None, "COM5"),
+            Some("GPS"),
+            None,
+        )
+        .unwrap();
+    let mut ports = vec![
+        port_info("COM5", Some(0x1a86), Some(0x7523), None),
+        port_info("COM6", Some(0x1a86), Some(0x7523), None),
+        port_info("COM5", Some(0x0403), Some(0x6001), None),
+    ];
+    store.apply_aliases(&mut ports);
+    assert_eq!(ports[0].alias.as_deref(), Some("GPS"));
+    assert_eq!(ports[1].alias, None);
+    assert_eq!(
+        ports[2].alias, None,
+        "a different chip on the same port is another device"
+    );
+}
+
+#[test]
+fn alias_rename_remove_validate_and_persist() {
+    let dir = tempfile::tempdir().unwrap();
+    {
+        let store = ConfigStore::new(dir.path().to_path_buf()).unwrap();
+        let k = akey(None, None, None, "/dev/ttys004");
+        store.set_alias(&k, Some("  Modem  "), None).unwrap();
+        assert_eq!(store.get_alias(&k).unwrap().name, "Modem");
+        store.set_alias(&k, Some("Modem 2"), None).unwrap();
+        assert_eq!(store.list_aliases().len(), 1, "renaming replaces");
+        assert!(store.set_alias(&k, Some(&"x".repeat(65)), None).is_err());
+        assert!(store.set_alias(&k, Some("bad\nname"), None).is_err());
+        store
+            .set_alias(&akey(None, None, None, "COM9"), Some("Scale"), None)
+            .unwrap();
+        store
+            .set_alias(&akey(None, None, None, "COM9"), Some(""), None)
+            .unwrap();
+        assert!(
+            store.get_alias(&akey(None, None, None, "COM9")).is_none(),
+            "empty name removes"
+        );
+    }
+    let store = ConfigStore::new(dir.path().to_path_buf()).unwrap();
+    assert_eq!(
+        store
+            .get_alias(&akey(None, None, None, "/dev/ttys004"))
+            .unwrap()
+            .name,
+        "Modem 2"
+    );
 }

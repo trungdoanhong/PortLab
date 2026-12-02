@@ -187,6 +187,8 @@ pub fn port_json(p: &PortInfo, in_use_by: Option<u32>) -> Value {
         m.insert("pid".into(), json!(format!("{pid:04X}")));
     }
     for (k, val) in [
+        ("alias", &p.alias),
+        ("aliasNote", &p.alias_note),
         ("chip", &p.chip),
         ("manufacturer", &p.manufacturer),
         ("product", &p.product),

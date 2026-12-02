@@ -513,6 +513,40 @@ pub struct PortInfo {
     /// Chip family if known: "CP210x", "CH340", "FTDI", "PL2303", "CDC-ACM"...
     #[serde(default)]
     pub chip: Option<String>,
+    /// Name the user gave this device ("Bench PLC", "GPS on roof"), if any.
+    #[serde(default)]
+    pub alias: Option<String>,
+    /// Optional free-text note stored with the alias.
+    #[serde(default)]
+    pub alias_note: Option<String>,
+}
+
+impl PortInfo {
+    /// Key identifying the physical device behind this port.
+    pub fn device_key(&self) -> DeviceKey {
+        DeviceKey {
+            vid: self.vid,
+            pid: self.pid,
+            serial_number: self.serial_number.clone(),
+            port: Some(self.name.clone()),
+        }
+    }
+}
+
+/// A user-chosen name for a device, so it can be recognised next time.
+///
+/// Matching is strict (unlike device profiles) so a name never jumps to another
+/// adapter of the same model: with a USB serial number → vid+pid+serial (any port);
+/// vid+pid without serial (common for CH340) → vid+pid+port name; otherwise → port name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PortAlias {
+    pub key: DeviceKey,
+    pub name: String,
+    #[serde(default)]
+    pub note: Option<String>,
+    /// µs since epoch.
+    pub updated: Timestamp,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

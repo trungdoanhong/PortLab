@@ -67,6 +67,15 @@ kể cả khi Windows đổi số COM — bạn chỉ cần bấm Kết nối.
 > **ESP32/Arduino tự khởi động lại khi kết nối?** Nhiều board dùng DTR/RTS để reset.
 > Đó là hành vi bình thường. Muốn tránh, đặt DTR và RTS ở trạng thái tắt trong cấu hình nâng cao.
 
+**Đặt tên cho thiết bị.** Rê chuột lên thẻ thiết bị và bấm ✎ để đặt một cái tên dễ nhận ra
+("PLC tầng 2", "GPS trên mái") kèm ghi chú nếu muốn. Tên này thành tiêu đề thẻ và tên tab,
+và trợ lý AI cũng thấy được (MCP `list_ports`).
+- Adapter có số serial USB (CP2102, FTDI, hầu hết các board) giữ nguyên tên ở mọi cổng,
+  kể cả khi Windows đổi số COM.
+- Adapter không có số serial (đa số CH340) được nhận theo model **và** cổng: cắm sang
+  cổng USB khác thì cần đặt tên lại.
+- Xoá trống tên rồi lưu, hoặc bấm *Xoá tên*, để bỏ tên.
+
 ## 2. Kết nối mạng: TCP client, TCP server, UDP
 
 Trên màn hình bắt đầu, chọn loại kết nối mạng:

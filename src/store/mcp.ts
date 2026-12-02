@@ -4,10 +4,17 @@
 import { create } from "zustand";
 import { api, type McpActivity, type McpStatus, type SessionId } from "../api";
 import { onMcpActivity } from "../api/mcpEvents";
-import { MCP_LOG_MAX, markAiSession, openedSession, pushActivity, type McpLogEntry } from "../lib/mcp";
+import {
+  MCP_LOG_MAX,
+  markAiSession,
+  openedSession,
+  pushActivity,
+  type McpLogEntry,
+} from "../lib/mcp";
 import { useApp } from "./app";
 import { requestSessionSync } from "./eventLoop";
 import { applySettings } from "./settings";
+import { refreshPorts } from "./ports";
 import { toast } from "./toast";
 import { useWorkspace } from "../workspace/store";
 import { t } from "../i18n";
@@ -56,11 +63,18 @@ function greet() {
 function applyStatus(status: McpStatus) {
   const prev = useMcp.getState().status;
   useMcp.setState({ status });
-  if (status.running && status.clients > 0 && (prev?.clients ?? 0) === 0) greet();
+  if (status.running && status.clients > 0 && (prev?.clients ?? 0) === 0)
+    greet();
   // Keep the settings mirror in sync (the backend persists mcpEnabled itself).
   const settings = useApp.getState().settings;
   if (settings && settings.mcpEnabled !== status.enabled) {
-    useApp.setState({ settings: { ...settings, mcpEnabled: status.enabled, mcpPort: status.port } });
+    useApp.setState({
+      settings: {
+        ...settings,
+        mcpEnabled: status.enabled,
+        mcpPort: status.port,
+      },
+    });
   }
   schedulePoll();
 }
@@ -122,7 +136,8 @@ function onActivity(a: McpActivity) {
   });
   greet();
   const opened = openedSession(a);
-  if (opened != null && !useApp.getState().sessions[opened]) requestSessionSync([opened]);
+  if (opened != null && !useApp.getState().sessions[opened])
+    requestSessionSync([opened]);
   // Client count / running state may have changed; cheap local call.
   if (!s.status?.running || s.status.clients === 0) void s.refresh();
   if (a.ok) syncChangedByAi(a.tool);
@@ -138,6 +153,8 @@ function syncChangedByAi(tool: string) {
         applySettings(st);
       })
       .catch(() => {});
+  } else if (tool === "set_port_alias") {
+    void refreshPorts();
   } else if (tool === "set_auto_responses") {
     void api
       .getAutoResponses()

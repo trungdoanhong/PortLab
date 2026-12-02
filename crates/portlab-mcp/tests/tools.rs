@@ -9,6 +9,7 @@ use std::time::Duration;
 const ALL_TOOLS: &[&str] = &[
     "get_status",
     "list_ports",
+    "set_port_alias",
     "detect_baud",
     "open_serial",
     "open_tcp_client",

@@ -1,6 +1,6 @@
 use super::fsutil::{atomic_write, io_error, quarantine, strip_bom};
 use crate::error::{Error, Result};
-use crate::types::{now_us, AppSettings, DeviceKey, DeviceProfile};
+use crate::types::{now_us, AppSettings, DeviceKey, DeviceProfile, PortAlias, PortInfo};
 use parking_lot::Mutex;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -10,6 +10,10 @@ use std::path::{Path, PathBuf};
 
 const SETTINGS_FILE: &str = "settings.json";
 const PROFILES_FILE: &str = "profiles.json";
+const ALIASES_FILE: &str = "aliases.json";
+/// Longest accepted port alias / note (characters).
+pub const MAX_ALIAS_LEN: usize = 64;
+pub const MAX_ALIAS_NOTE_LEN: usize = 500;
 const PLUGINS_DIR: &str = "plugins";
 const WORKSPACES_DIR: &str = "workspaces";
 
@@ -32,6 +36,7 @@ pub struct ConfigStore {
     settings: Mutex<AppSettings>,
     /// Sorted by `last_used`, most recent first.
     profiles: Mutex<Vec<DeviceProfile>>,
+    aliases: Mutex<Vec<PortAlias>>,
 }
 
 impl ConfigStore {
@@ -47,10 +52,12 @@ impl ConfigStore {
         }
         let settings = load_settings_file(&dir.join(SETTINGS_FILE));
         let profiles = load_profiles_file(&dir.join(PROFILES_FILE));
+        let aliases = load_aliases_file(&dir.join(ALIASES_FILE));
         Ok(Self {
             dir,
             settings: Mutex::new(settings),
             profiles: Mutex::new(profiles),
+            aliases: Mutex::new(aliases),
         })
     }
 
@@ -145,6 +152,138 @@ impl ConfigStore {
         write_json(&self.dir.join(PROFILES_FILE), &next)?;
         *cache = next;
         Ok(())
+    }
+
+    // ── port aliases ──
+
+    /// The alias for this device, using the strict rules documented on [`PortAlias`].
+    pub fn get_alias(&self, key: &DeviceKey) -> Option<PortAlias> {
+        let key = normalize_key(key);
+        let id = Identity::of(&key);
+        self.aliases
+            .lock()
+            .iter()
+            .find(|a| alias_matches(&a.key, &id))
+            .cloned()
+    }
+
+    /// Fill `alias`/`alias_note` of every port from the stored aliases.
+    pub fn apply_aliases(&self, ports: &mut [PortInfo]) {
+        let aliases = self.aliases.lock();
+        for p in ports {
+            let key = normalize_key(&p.device_key());
+            let id = Identity::of(&key);
+            match aliases.iter().find(|a| alias_matches(&a.key, &id)) {
+                Some(a) => {
+                    p.alias = Some(a.name.clone());
+                    p.alias_note = a.note.clone();
+                }
+                None => {
+                    p.alias = None;
+                    p.alias_note = None;
+                }
+            }
+        }
+    }
+
+    /// Set (or, with an empty/None `name`, remove) the alias of a device.
+    /// Returns the stored alias, or None when it was removed.
+    pub fn set_alias(
+        &self,
+        key: &DeviceKey,
+        name: Option<&str>,
+        note: Option<&str>,
+    ) -> Result<Option<PortAlias>> {
+        let key = normalize_key(key);
+        if key.vid.is_none() && key.pid.is_none() && key.port.is_none() {
+            return Err(Error::invalid_input(
+                "a port alias needs a port name or USB ids",
+            ));
+        }
+        let name = name.map(str::trim).filter(|s| !s.is_empty());
+        let note = note.map(str::trim).filter(|s| !s.is_empty());
+        if let Some(n) = name {
+            if n.chars().count() > MAX_ALIAS_LEN {
+                return Err(Error::invalid_input(format!(
+                    "name is longer than {MAX_ALIAS_LEN} characters"
+                )));
+            }
+            if n.chars().any(char::is_control) {
+                return Err(Error::invalid_input("name contains control characters"));
+            }
+        }
+        if note.is_some_and(|n| n.chars().count() > MAX_ALIAS_NOTE_LEN) {
+            return Err(Error::invalid_input(format!(
+                "note is longer than {MAX_ALIAS_NOTE_LEN} characters"
+            )));
+        }
+        let id = Identity::of(&key);
+        let mut cache = self.aliases.lock();
+        let mut next: Vec<PortAlias> = cache
+            .iter()
+            .filter(|a| Identity::of(&a.key) != id)
+            .cloned()
+            .collect();
+        let stored = name.map(|n| PortAlias {
+            key: key.clone(),
+            name: n.to_string(),
+            note: note.map(str::to_string),
+            updated: now_us(),
+        });
+        if let Some(a) = &stored {
+            next.insert(0, a.clone());
+        }
+        write_json(&self.dir.join(ALIASES_FILE), &next)?;
+        *cache = next;
+        Ok(stored)
+    }
+
+    /// All aliases, most recently changed first.
+    pub fn list_aliases(&self) -> Vec<PortAlias> {
+        self.aliases.lock().clone()
+    }
+}
+
+/// Strict alias matching (see [`PortAlias`]): never falls back to "same model".
+fn alias_matches(stored: &DeviceKey, id: &Identity) -> bool {
+    match id {
+        // A serial number identifies the device on any port.
+        Identity::Serial(..) => Identity::of(stored) == *id,
+        // vid+pid without serial: same model on the same port.
+        Identity::VidPidPort(..) => Identity::of(stored) == *id,
+        // No USB ids: the port name is all we have.
+        Identity::Port(port) => {
+            port.is_some() && stored.vid.is_none() && stored.pid.is_none() && stored.port == *port
+        }
+    }
+}
+
+fn load_aliases_file(path: &Path) -> Vec<PortAlias> {
+    let Some(value) = read_json_value(path) else {
+        return Vec::new();
+    };
+    match value {
+        Value::Array(items) => items
+            .into_iter()
+            .filter_map(|v| match serde_json::from_value::<PortAlias>(v) {
+                Ok(mut a) => {
+                    a.key = normalize_key(&a.key);
+                    let ok = !a.name.trim().is_empty();
+                    ok.then_some(a)
+                }
+                Err(e) => {
+                    tracing::warn!("aliases: dropping invalid entry: {e}");
+                    None
+                }
+            })
+            .collect(),
+        _ => {
+            tracing::warn!(
+                "aliases: {} is not a JSON array; ignoring it",
+                path.display()
+            );
+            Vec::new()
+        }
     }
 }
 

@@ -1,5 +1,6 @@
 // Pure logic for Monitor sessions (serial proxy / hardware tap): side names and colors,
 // frame routes ("App → Device"), start-form validation and config builders.
+import { portDisplayName } from "./portName";
 import type {
   FlowControl,
   Parity,
@@ -22,7 +23,9 @@ export const DEFAULT_B_NAME = "B";
 export const SIDE_COLORS = ["teal", "purple"] as const;
 export type SideColor = (typeof SIDE_COLORS)[number];
 
-export function monitorKind(tr: TransportConfig | null | undefined): MonitorKind | null {
+export function monitorKind(
+  tr: TransportConfig | null | undefined,
+): MonitorKind | null {
   if (!tr) return null;
   if (tr.type === "serialProxy") return "proxy";
   if (tr.type === "serialTap") return "tap";
@@ -33,18 +36,29 @@ export function isMonitor(tr: TransportConfig | null | undefined): boolean {
   return monitorKind(tr) != null;
 }
 
-const nameOr = (v: string | null | undefined, d: string) => (v && v.trim() ? v.trim() : d);
+const nameOr = (v: string | null | undefined, d: string) =>
+  v && v.trim() ? v.trim() : d;
 
 /** The two side names, [side 1, side 2] = [App, Device] or [A, B]. Empty for other transports. */
-export function monitorSides(tr: TransportConfig | null | undefined): [string, string] | [] {
+export function monitorSides(
+  tr: TransportConfig | null | undefined,
+): [string, string] | [] {
   if (!tr) return [];
-  if (tr.type === "serialProxy") return [nameOr(tr.appName, DEFAULT_APP_NAME), nameOr(tr.deviceName, DEFAULT_DEVICE_NAME)];
-  if (tr.type === "serialTap") return [nameOr(tr.aName, DEFAULT_A_NAME), nameOr(tr.bName, DEFAULT_B_NAME)];
+  if (tr.type === "serialProxy")
+    return [
+      nameOr(tr.appName, DEFAULT_APP_NAME),
+      nameOr(tr.deviceName, DEFAULT_DEVICE_NAME),
+    ];
+  if (tr.type === "serialTap")
+    return [nameOr(tr.aName, DEFAULT_A_NAME), nameOr(tr.bName, DEFAULT_B_NAME)];
   return [];
 }
 
 /** 0 = side 1, 1 = side 2, -1 = unknown peer. */
-export function sideIndex(peer: string | undefined, sides: readonly string[]): 0 | 1 | -1 {
+export function sideIndex(
+  peer: string | undefined,
+  sides: readonly string[],
+): 0 | 1 | -1 {
   if (peer == null || sides.length < 2) return -1;
   if (peer === sides[0]) return 0;
   if (peer === sides[1]) return 1;
@@ -68,12 +82,24 @@ export interface FrameRoute {
  * Route of a monitor frame. RX frames carry `peer` = the side that sent them (they go to the
  * other side); TX frames are bytes the user injected, `peer` = the target side.
  */
-export function frameRoute(dir: "tx" | "rx", peer: string | undefined, sides: readonly string[]): FrameRoute | null {
+export function frameRoute(
+  dir: "tx" | "rx",
+  peer: string | undefined,
+  sides: readonly string[],
+): FrameRoute | null {
   if (sides.length < 2) return null;
   const i = sideIndex(peer, sides);
   if (dir === "rx") {
-    if (i < 0) return peer ? { from: peer, to: "?", color: null, injected: false } : null;
-    return { from: sides[i], to: sides[1 - i], color: sideColor(i), injected: false };
+    if (i < 0)
+      return peer
+        ? { from: peer, to: "?", color: null, injected: false }
+        : null;
+    return {
+      from: sides[i],
+      to: sides[1 - i],
+      color: sideColor(i),
+      injected: false,
+    };
   }
   // Injected bytes without an explicit target go to the device side.
   const to = i < 0 ? sides[1] : sides[i];
@@ -81,7 +107,10 @@ export function frameRoute(dir: "tx" | "rx", peer: string | undefined, sides: re
 }
 
 /** Width (in characters) for the route column so data columns line up. */
-export function routeWidth(sides: readonly string[], injectedLabel: string): number {
+export function routeWidth(
+  sides: readonly string[],
+  injectedLabel: string,
+): number {
   if (sides.length < 2) return 0;
   const longest = Math.max(sides[0].length, sides[1].length);
   return Math.max(longest * 2, injectedLabel.length + longest) + 3;
@@ -123,7 +152,12 @@ export function osFamily(os: string | null | undefined): OsFamily {
 
 /** com0com ports (CNCA0/CNCB0... or pairs renamed to COMx, reported as virtual / chip "com0com"). */
 export function isCom0comPort(p: PortInfo): boolean {
-  if (/com0com/i.test(p.chip ?? "") || /com0com/i.test(p.manufacturer ?? "") || /com0com/i.test(p.friendlyName)) return true;
+  if (
+    /com0com/i.test(p.chip ?? "") ||
+    /com0com/i.test(p.manufacturer ?? "") ||
+    /com0com/i.test(p.friendlyName)
+  )
+    return true;
   return /^CNC[AB]\d+$/i.test(p.name);
 }
 
@@ -182,10 +216,17 @@ function baudError(v: string): string | null {
   return n < 50 || n > 20_000_000 ? "valid.baudInvalid" : null;
 }
 
-function namesErrors(a: string, b: string, ka: MonitorField, kb: MonitorField, e: MonitorErrors) {
+function namesErrors(
+  a: string,
+  b: string,
+  ka: MonitorField,
+  kb: MonitorField,
+  e: MonitorErrors,
+) {
   if (!a.trim()) e[ka] = "mon.err.nameRequired";
   if (!b.trim()) e[kb] = "mon.err.nameRequired";
-  if (a.trim() && b.trim() && a.trim().toLowerCase() === b.trim().toLowerCase()) e[kb] = "mon.err.nameSame";
+  if (a.trim() && b.trim() && a.trim().toLowerCase() === b.trim().toLowerCase())
+    e[kb] = "mon.err.nameSame";
 }
 
 export function validateProxy(f: ProxyForm, os: OsFamily): MonitorErrors {
@@ -197,12 +238,14 @@ export function validateProxy(f: ProxyForm, os: OsFamily): MonitorErrors {
   if (os === "windows") {
     const w = f.winPort.trim();
     if (!w) e.virtualPort = "mon.err.pickVirtual";
-    else if (f.device && w.toLowerCase() === f.device.toLowerCase()) e.virtualPort = "mon.err.virtualIsDevice";
+    else if (f.device && w.toLowerCase() === f.device.toLowerCase())
+      e.virtualPort = "mon.err.virtualIsDevice";
   } else {
     const p = f.virtualPath.trim();
     if (p && !p.startsWith("/")) e.virtualPort = "mon.err.pathAbsolute";
     else if (p && /\s/.test(p)) e.virtualPort = "mon.err.pathSpaces";
-    else if (p && f.device && p === f.device) e.virtualPort = "mon.err.virtualIsDevice";
+    else if (p && f.device && p === f.device)
+      e.virtualPort = "mon.err.virtualIsDevice";
   }
   return e;
 }
@@ -230,8 +273,12 @@ function lineConfig(port: string, l: LineSettings): SerialConfig {
 }
 
 /** Call only when validateProxy returned no errors. */
-export function buildProxyTransport(f: ProxyForm, os: OsFamily): { type: "serialProxy" } & SerialProxyConfig {
-  const virtualPort = os === "windows" ? f.winPort.trim() : f.virtualPath.trim() || null;
+export function buildProxyTransport(
+  f: ProxyForm,
+  os: OsFamily,
+): { type: "serialProxy" } & SerialProxyConfig {
+  const virtualPort =
+    os === "windows" ? f.winPort.trim() : f.virtualPath.trim() || null;
   return {
     type: "serialProxy",
     device: lineConfig(f.device ?? "", f),
@@ -243,7 +290,9 @@ export function buildProxyTransport(f: ProxyForm, os: OsFamily): { type: "serial
 }
 
 /** Call only when validateTap returned no errors. */
-export function buildTapTransport(f: TapForm): { type: "serialTap" } & SerialTapConfig {
+export function buildTapTransport(
+  f: TapForm,
+): { type: "serialTap" } & SerialTapConfig {
   return {
     type: "serialTap",
     a: lineConfig(f.a ?? "", f),
@@ -254,11 +303,19 @@ export function buildTapTransport(f: TapForm): { type: "serialTap" } & SerialTap
 }
 
 /** Tab name: "App ⇄ Device · ESP32 (CP2102)" / "A ⇄ B · COM3 + COM5". */
-export function monitorTitle(tr: TransportConfig, ports: readonly PortInfo[]): string {
+export function monitorTitle(
+  tr: TransportConfig,
+  ports: readonly PortInfo[],
+): string {
   const sides = monitorSides(tr);
-  const friendly = (p: string) => ports.find((x) => x.name === p)?.friendlyName ?? portBasename(p);
-  if (tr.type === "serialProxy") return `${sides[0]} ⇄ ${sides[1]} · ${friendly(tr.device.port)}`;
-  if (tr.type === "serialTap") return `${sides[0]} ⇄ ${sides[1]} · ${portBasename(tr.a.port)} + ${portBasename(tr.b.port)}`;
+  const friendly = (p: string) => {
+    const port = ports.find((x) => x.name === p);
+    return port ? portDisplayName(port) : portBasename(p);
+  };
+  if (tr.type === "serialProxy")
+    return `${sides[0]} ⇄ ${sides[1]} · ${friendly(tr.device.port)}`;
+  if (tr.type === "serialTap")
+    return `${sides[0]} ⇄ ${sides[1]} · ${portBasename(tr.a.port)} + ${portBasename(tr.b.port)}`;
   return "";
 }
 
@@ -292,6 +349,12 @@ export function matchesSideFilter(
 }
 
 /** Send target of a proxy session: the chosen side, else the device side (default). */
-export function proxyTarget(pref: string, sides: readonly [string, string]): { kind: "peer"; addr: string } {
-  return { kind: "peer", addr: pref === sides[0] || pref === sides[1] ? pref : sides[1] };
+export function proxyTarget(
+  pref: string,
+  sides: readonly [string, string],
+): { kind: "peer"; addr: string } {
+  return {
+    kind: "peer",
+    addr: pref === sides[0] || pref === sides[1] ? pref : sides[1],
+  };
 }

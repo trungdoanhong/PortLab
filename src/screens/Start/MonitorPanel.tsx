@@ -1,5 +1,6 @@
 // Start screen → Monitor tab: put PortLab in the middle of a serial link (virtual-port proxy)
 // or listen to both lines with two adapters (hardware tap).
+import { portDisplayName } from "../../lib/portName";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   IconArrowsLeftRight,
@@ -33,20 +34,37 @@ import {
   type MonitorField,
   type MonitorKind,
 } from "../../lib/monitor";
-import { Banner, Button, IconButton, Spinner, Switch } from "../../components/common/controls";
+import {
+  Banner,
+  Button,
+  IconButton,
+  Spinner,
+  Switch,
+} from "../../components/common/controls";
 import { FramingEditor } from "../../components/common/FramingEditor";
 import { copyText, openExternal } from "../../components/mcp/util";
 import { BaudInput, DeviceCards, LineOptionsGrid } from "./SerialFields";
 import { portsInUse } from "./SerialPanel";
 import { MONITOR_FRAMING, useStart } from "./startStore";
 
-export const MONITOR_DOCS_URL = "https://github.com/trungdoanhong/PortLab/blob/main/docs/monitor.md";
+export const MONITOR_DOCS_URL =
+  "https://github.com/trungdoanhong/PortLab/blob/main/docs/monitor.md";
 export const COM0COM_URL = "https://sourceforge.net/projects/com0com/";
 
 /** "Pick a device" style errors are only shown after the first submit. */
-const PICK_ERRORS = new Set(["mon.err.pickDevice", "mon.err.pickAdapter", "mon.err.pickVirtual"]);
+const PICK_ERRORS = new Set([
+  "mon.err.pickDevice",
+  "mon.err.pickAdapter",
+  "mon.err.pickVirtual",
+]);
 
-function FieldError({ id, msg }: { id: string; msg: string | null | undefined }) {
+function FieldError({
+  id,
+  msg,
+}: {
+  id: string;
+  msg: string | null | undefined;
+}) {
   const t = useT();
   if (!msg) return null;
   return (
@@ -58,9 +76,21 @@ function FieldError({ id, msg }: { id: string; msg: string | null | undefined })
 
 // ── diagrams ──
 
-function Node({ title, sub, side, accent }: { title: string; sub?: string; side?: 0 | 1; accent?: boolean }) {
+function Node({
+  title,
+  sub,
+  side,
+  accent,
+}: {
+  title: string;
+  sub?: string;
+  side?: 0 | 1;
+  accent?: boolean;
+}) {
   return (
-    <span className={`mon-node${side != null ? ` side-${side}` : ""}${accent ? " is-portlab" : ""}`}>
+    <span
+      className={`mon-node${side != null ? ` side-${side}` : ""}${accent ? " is-portlab" : ""}`}
+    >
       <span className="mon-node-title">{title}</span>
       {sub && <span className="mon-node-sub pl-mono">{sub}</span>}
     </span>
@@ -78,10 +108,24 @@ function Link({ label, arrow = "⇄" }: { label?: string; arrow?: string }) {
   );
 }
 
-function ProxyDiagram({ app, device, virtualLabel, deviceLabel }: { app: string; device: string; virtualLabel: string; deviceLabel: string }) {
+function ProxyDiagram({
+  app,
+  device,
+  virtualLabel,
+  deviceLabel,
+}: {
+  app: string;
+  device: string;
+  virtualLabel: string;
+  deviceLabel: string;
+}) {
   const t = useT();
   return (
-    <div className="mon-diagram" role="img" aria-label={t("mon.diagram.proxyAria", { app, device })}>
+    <div
+      className="mon-diagram"
+      role="img"
+      aria-label={t("mon.diagram.proxyAria", { app, device })}
+    >
       <Node title={t("mon.diagram.program")} sub={app} side={0} />
       <Link label={virtualLabel} />
       <Node title="PortLab" accent />
@@ -94,20 +138,28 @@ function ProxyDiagram({ app, device, virtualLabel, deviceLabel }: { app: string;
 function TapDiagram({ a, b }: { a: string; b: string }) {
   const t = useT();
   return (
-    <div className="mon-diagram mon-diagram-tap" role="img" aria-label={t("mon.diagram.tapAria", { a, b })}>
+    <div
+      className="mon-diagram mon-diagram-tap"
+      role="img"
+      aria-label={t("mon.diagram.tapAria", { a, b })}
+    >
       <Node title={a} side={0} />
       <span className="mon-tap-wires">
         <span className="mon-tap-wire side-0">
           <span className="mon-tap-line" aria-hidden>
             <span>▶</span>
           </span>
-          <span className="mon-tap-label">{t("mon.diagram.tapWire", { from: a, to: b, adapter: "A" })}</span>
+          <span className="mon-tap-label">
+            {t("mon.diagram.tapWire", { from: a, to: b, adapter: "A" })}
+          </span>
         </span>
         <span className="mon-tap-wire side-1">
           <span className="mon-tap-line is-back" aria-hidden>
             <span>◀</span>
           </span>
-          <span className="mon-tap-label">{t("mon.diagram.tapWire", { from: b, to: a, adapter: "B" })}</span>
+          <span className="mon-tap-label">
+            {t("mon.diagram.tapWire", { from: b, to: a, adapter: "B" })}
+          </span>
         </span>
       </span>
       <Node title={b} side={1} />
@@ -143,11 +195,18 @@ function ModeCard({
       className={`mon-mode${on ? " is-selected" : ""}`}
       onClick={() => onPick(mode)}
       onKeyDown={(e) => {
-        if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
+        if (
+          !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)
+        )
+          return;
         e.preventDefault();
         const next: MonitorKind = mode === "proxy" ? "tap" : "proxy";
         onPick(next);
-        const sib = (mode === "proxy" ? e.currentTarget.nextElementSibling : e.currentTarget.previousElementSibling) as HTMLElement | null;
+        const sib = (
+          mode === "proxy"
+            ? e.currentTarget.nextElementSibling
+            : e.currentTarget.previousElementSibling
+        ) as HTMLElement | null;
         sib?.focus();
       }}
     >
@@ -184,7 +243,12 @@ function Com0comHelp({ open, onToggle }: { open: boolean; onToggle(): void }) {
   const t = useT();
   return (
     <div className="mon-help">
-      <button type="button" className="start-adv-toggle" aria-expanded={open} onClick={onToggle}>
+      <button
+        type="button"
+        className="start-adv-toggle"
+        aria-expanded={open}
+        onClick={onToggle}
+      >
         {open ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}
         <span>{t("mon.win.helpTitle")}</span>
       </button>
@@ -192,8 +256,13 @@ function Com0comHelp({ open, onToggle }: { open: boolean; onToggle(): void }) {
         <ol className="mon-steps">
           <li>
             {t("mon.win.step1")}{" "}
-            <button type="button" className="mon-link-btn" onClick={() => void openExternal(COM0COM_URL)}>
-              sourceforge.net/projects/com0com <IconExternalLink size={12} aria-hidden />
+            <button
+              type="button"
+              className="mon-link-btn"
+              onClick={() => void openExternal(COM0COM_URL)}
+            >
+              sourceforge.net/projects/com0com{" "}
+              <IconExternalLink size={12} aria-hidden />
             </button>
           </li>
           <li>
@@ -236,16 +305,28 @@ export function MonitorPanel() {
   const win = os === "windows";
   const inUse = useMemo(() => portsInUse(sessions), [sessions]);
   const virtualPorts = useMemo(() => ports.filter(isCom0comPort), [ports]);
-  const realPorts = useMemo(() => (win ? ports.filter((p) => !isCom0comPort(p)) : ports), [ports, win]);
+  const realPorts = useMemo(
+    () => (win ? ports.filter((p) => !isCom0comPort(p)) : ports),
+    [ports, win],
+  );
   const sorted = useMemo(
-    () => [...realPorts].sort((a, b) => Number(newPorts.includes(b.name)) - Number(newPorts.includes(a.name))),
+    () =>
+      [...realPorts].sort(
+        (a, b) =>
+          Number(newPorts.includes(b.name)) - Number(newPorts.includes(a.name)),
+      ),
     [realPorts, newPorts],
   );
-  const known = (name: string | null) => (name && ports.some((p) => p.name === name) ? name : null);
+  const known = (name: string | null) =>
+    name && ports.some((p) => p.name === name) ? name : null;
 
   const proxy = { ...mon.proxy, device: known(mon.proxy.device) };
   const tap = { ...mon.tap, a: known(mon.tap.a), b: known(mon.tap.b) };
-  const virtualPath = mon.virtualTouched ? proxy.virtualPath : proxy.device ? defaultVirtualPath(proxy.device) : "";
+  const virtualPath = mon.virtualTouched
+    ? proxy.virtualPath
+    : proxy.device
+      ? defaultVirtualPath(proxy.device)
+      : "";
 
   // Pre-select a free device (proxy) and a com0com partner port (Windows).
   useEffect(() => {
@@ -255,15 +336,24 @@ export function MonitorPanel() {
       if (free) setProxy({ device: free.name });
     }
     if (win && !cur.proxy.winPort && virtualPorts.length) {
-      const pick = virtualPorts.find((p) => /^CNCB/i.test(p.name)) ?? virtualPorts[virtualPorts.length - 1];
+      const pick =
+        virtualPorts.find((p) => /^CNCB/i.test(p.name)) ??
+        virtualPorts[virtualPorts.length - 1];
       setProxy({ winPort: pick.name });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sorted, inUse, win, virtualPorts]);
 
-  const errs: MonitorErrors = mon.mode === "proxy" ? validateProxy(proxy, os) : validateTap(tap);
+  const errs: MonitorErrors =
+    mon.mode === "proxy" ? validateProxy(proxy, os) : validateTap(tap);
   // A port open in another tab can't be opened again.
-  if (mon.mode === "proxy" && !errs.device && proxy.device && inUse.has(proxy.device)) errs.device = "mon.err.inUse";
+  if (
+    mon.mode === "proxy" &&
+    !errs.device &&
+    proxy.device &&
+    inUse.has(proxy.device)
+  )
+    errs.device = "mon.err.inUse";
   if (mon.mode === "tap") {
     if (!errs.a && tap.a && inUse.has(tap.a)) errs.a = "mon.err.inUse";
     if (!errs.b && tap.b && inUse.has(tap.b)) errs.b = "mon.err.inUse";
@@ -279,14 +369,25 @@ export function MonitorPanel() {
     setSubmitted(true);
     if (connecting) return;
     if (hasErrors) {
-      if (errs.appName || errs.deviceName || errs.aName || errs.bName) setMon({ showAdvanced: true });
+      if (errs.appName || errs.deviceName || errs.aName || errs.bName)
+        setMon({ showAdvanced: true });
       return;
     }
     const transport =
       mon.mode === "proxy"
-        ? buildProxyTransport({ ...proxy, virtualPath: mon.virtualTouched ? proxy.virtualPath : "" }, os)
+        ? buildProxyTransport(
+            {
+              ...proxy,
+              virtualPath: mon.virtualTouched ? proxy.virtualPath : "",
+            },
+            os,
+          )
         : buildTapTransport(tap);
-    const config: SessionConfig = { name: monitorTitle(transport, ports), transport, framing };
+    const config: SessionConfig = {
+      name: monitorTitle(transport, ports),
+      transport,
+      framing,
+    };
     set({ connecting: true, error: null });
     try {
       await connect(config);
@@ -306,21 +407,40 @@ export function MonitorPanel() {
   const lines = mon.mode === "proxy" ? proxy : tap;
   const setLines = mon.mode === "proxy" ? setProxy : setTap;
   const sides: [string, string] =
-    mon.mode === "proxy" ? [proxy.appName || "App", proxy.deviceName || "Device"] : [tap.aName || "A", tap.bName || "B"];
+    mon.mode === "proxy"
+      ? [proxy.appName || "App", proxy.deviceName || "Device"]
+      : [tap.aName || "A", tap.bName || "B"];
 
   const refreshBtn = (
-    <IconButton label={t("start.refresh")} size="sm" onClick={refresh} disabled={refreshing}>
+    <IconButton
+      label={t("start.refresh")}
+      size="sm"
+      onClick={refresh}
+      disabled={refreshing}
+    >
       {refreshing ? <Spinner size={12} /> : <IconRefresh size={14} />}
     </IconButton>
   );
 
   const noDevices = (
     <div className="start-empty">
-      <IconPlugConnectedX size={28} stroke={1.5} className="start-empty-icon" aria-hidden />
+      <IconPlugConnectedX
+        size={28}
+        stroke={1.5}
+        className="start-empty-icon"
+        aria-hidden
+      />
       <div className="start-empty-title">{t("start.empty.title")}</div>
-      <div className="start-empty-hint">{mon.mode === "tap" ? t("mon.tap.emptyHint") : t("start.empty.hint")}</div>
+      <div className="start-empty-hint">
+        {mon.mode === "tap" ? t("mon.tap.emptyHint") : t("start.empty.hint")}
+      </div>
       <div className="start-empty-actions">
-        <Button size="sm" icon={refreshing ? <Spinner size={12} /> : <IconRefresh size={14} />} onClick={refresh} disabled={refreshing}>
+        <Button
+          size="sm"
+          icon={refreshing ? <Spinner size={12} /> : <IconRefresh size={14} />}
+          onClick={refresh}
+          disabled={refreshing}
+        >
           {t("start.refresh")}
         </Button>
       </div>
@@ -336,7 +456,11 @@ export function MonitorPanel() {
         void start();
       }}
     >
-      <div className="mon-modes" role="radiogroup" aria-label={t("mon.modeLabel")}>
+      <div
+        className="mon-modes"
+        role="radiogroup"
+        aria-label={t("mon.modeLabel")}
+      >
         <ModeCard
           mode="proxy"
           on={mon.mode === "proxy"}
@@ -365,7 +489,11 @@ export function MonitorPanel() {
         <ProxyDiagram
           app={sides[0]}
           device={sides[1]}
-          virtualLabel={win ? proxy.winPort || t("mon.diagram.virtual") : t("mon.diagram.virtual")}
+          virtualLabel={
+            win
+              ? proxy.winPort || t("mon.diagram.virtual")
+              : t("mon.diagram.virtual")
+          }
           deviceLabel={proxy.device ?? t("mon.diagram.realPort")}
         />
       ) : (
@@ -401,7 +529,12 @@ export function MonitorPanel() {
             </label>
             {win ? (
               virtualPorts.length ? (
-                <VirtualPortPicker ports={virtualPorts} value={proxy.winPort} onChange={(v) => setProxy({ winPort: v })} invalid={!!shown("virtualPort")} />
+                <VirtualPortPicker
+                  ports={virtualPorts}
+                  value={proxy.winPort}
+                  onChange={(v) => setProxy({ winPort: v })}
+                  invalid={!!shown("virtualPort")}
+                />
               ) : (
                 <input
                   id="mon-virtual"
@@ -423,15 +556,29 @@ export function MonitorPanel() {
                 autoCapitalize="off"
                 autoCorrect="off"
                 aria-describedby="mon-virtual-hint mon-virtual-err"
-                onChange={(e) => setMon({ virtualTouched: true, proxy: { ...mon.proxy, virtualPath: e.target.value } })}
+                onChange={(e) =>
+                  setMon({
+                    virtualTouched: true,
+                    proxy: { ...mon.proxy, virtualPath: e.target.value },
+                  })
+                }
               />
             )}
             <span id="mon-virtual-hint" className="mon-hint">
-              {win ? (virtualPorts.length ? t("mon.win.virtualHint") : t("mon.win.noCom0com")) : t("mon.proxy.virtualHint")}
+              {win
+                ? virtualPorts.length
+                  ? t("mon.win.virtualHint")
+                  : t("mon.win.noCom0com")
+                : t("mon.proxy.virtualHint")}
             </span>
             <FieldError id="mon-virtual-err" msg={shown("virtualPort")} />
           </div>
-          {win && <Com0comHelp open={helpOpen || virtualPorts.length === 0} onToggle={() => setHelpOpen((v) => !v)} />}
+          {win && (
+            <Com0comHelp
+              open={helpOpen || virtualPorts.length === 0}
+              onToggle={() => setHelpOpen((v) => !v)}
+            />
+          )}
 
           <BaudRow
             value={proxy.baud}
@@ -441,10 +588,16 @@ export function MonitorPanel() {
           />
 
           <label className="mon-switch">
-            <Switch label={t("mon.proxy.mirror")} checked={proxy.mirror} onChange={(v) => setProxy({ mirror: v })} />
+            <Switch
+              label={t("mon.proxy.mirror")}
+              checked={proxy.mirror}
+              onChange={(v) => setProxy({ mirror: v })}
+            />
             <span className="mon-switch-text">
               <span>{t("mon.proxy.mirror")}</span>
-              <span className="mon-hint">{win ? t("mon.proxy.mirrorHintWin") : t("mon.proxy.mirrorHint")}</span>
+              <span className="mon-hint">
+                {win ? t("mon.proxy.mirrorHintWin") : t("mon.proxy.mirrorHint")}
+              </span>
             </span>
           </label>
         </>
@@ -465,9 +618,16 @@ export function MonitorPanel() {
                 return (
                   <div key={k} className="mon-tap-picker">
                     <div className="mon-tap-picker-head">
-                      <span className={`mon-side-dot side-${k === "a" ? 0 : 1}`} aria-hidden />
-                      <span className="mon-tap-picker-title">{t("mon.tap.adapter", { x: k.toUpperCase() })}</span>
-                      <span className="mon-hint">{t("mon.tap.adapterHint", { side: name })}</span>
+                      <span
+                        className={`mon-side-dot side-${k === "a" ? 0 : 1}`}
+                        aria-hidden
+                      />
+                      <span className="mon-tap-picker-title">
+                        {t("mon.tap.adapter", { x: k.toUpperCase() })}
+                      </span>
+                      <span className="mon-hint">
+                        {t("mon.tap.adapterHint", { side: name })}
+                      </span>
                     </div>
                     <DeviceCards
                       compact
@@ -478,7 +638,11 @@ export function MonitorPanel() {
                       invalid={!!shown(k)}
                       describedBy={`mon-${k}-err`}
                       badges={(p) =>
-                        p.name === other ? <span className="badge">{t("mon.tap.adapter", { x: otherLabel })}</span> : null
+                        p.name === other ? (
+                          <span className="badge">
+                            {t("mon.tap.adapter", { x: otherLabel })}
+                          </span>
+                        ) : null
                       }
                       onSelect={(p) => setTap({ [k]: p.name })}
                     />
@@ -488,7 +652,12 @@ export function MonitorPanel() {
               })}
             </div>
           )}
-          <BaudRow value={tap.baud} onChange={(v) => setTap({ baud: v })} error={shown("baud")} hint={t("mon.tap.baudHint")} />
+          <BaudRow
+            value={tap.baud}
+            onChange={(v) => setTap({ baud: v })}
+            error={shown("baud")}
+            hint={t("mon.tap.baudHint")}
+          />
         </>
       )}
 
@@ -499,18 +668,28 @@ export function MonitorPanel() {
           aria-expanded={mon.showAdvanced}
           onClick={() => setMon({ showAdvanced: !mon.showAdvanced })}
         >
-          {mon.showAdvanced ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}
+          {mon.showAdvanced ? (
+            <IconChevronDown size={14} />
+          ) : (
+            <IconChevronRight size={14} />
+          )}
           <span>{t("start.advanced")}</span>
           {!mon.showAdvanced && (
             <span className="start-adv-summary">
-              {serialShort(lines.dataBits, lines.parity, lines.stopBits)} · {sides[0]} ⇄ {sides[1]}
+              {serialShort(lines.dataBits, lines.parity, lines.stopBits)} ·{" "}
+              {sides[0]} ⇄ {sides[1]}
             </span>
           )}
         </button>
         {mon.showAdvanced && (
           <LineOptionsGrid
             idPrefix="mon"
-            value={{ dataBits: lines.dataBits, parity: lines.parity, stopBits: lines.stopBits, flow: lines.flow }}
+            value={{
+              dataBits: lines.dataBits,
+              parity: lines.parity,
+              stopBits: lines.stopBits,
+              flow: lines.flow,
+            }}
             onChange={(p) => setLines(p)}
           >
             <NameField
@@ -518,16 +697,29 @@ export function MonitorPanel() {
               label={mon.mode === "proxy" ? t("mon.name.app") : t("mon.name.a")}
               value={mon.mode === "proxy" ? proxy.appName : tap.aName}
               error={shown(mon.mode === "proxy" ? "appName" : "aName")}
-              onChange={(v) => (mon.mode === "proxy" ? setProxy({ appName: v }) : setTap({ aName: v }))}
+              onChange={(v) =>
+                mon.mode === "proxy"
+                  ? setProxy({ appName: v })
+                  : setTap({ aName: v })
+              }
             />
             <NameField
               id="mon-name2"
-              label={mon.mode === "proxy" ? t("mon.name.device") : t("mon.name.b")}
+              label={
+                mon.mode === "proxy" ? t("mon.name.device") : t("mon.name.b")
+              }
               value={mon.mode === "proxy" ? proxy.deviceName : tap.bName}
               error={shown(mon.mode === "proxy" ? "deviceName" : "bName")}
-              onChange={(v) => (mon.mode === "proxy" ? setProxy({ deviceName: v }) : setTap({ bName: v }))}
+              onChange={(v) =>
+                mon.mode === "proxy"
+                  ? setProxy({ deviceName: v })
+                  : setTap({ bName: v })
+              }
             />
-            <FramingEditor value={framing} onChange={(f) => setMon({ framing: f })} />
+            <FramingEditor
+              value={framing}
+              onChange={(f) => setMon({ framing: f })}
+            />
           </LineOptionsGrid>
         )}
       </div>
@@ -542,15 +734,27 @@ export function MonitorPanel() {
       >
         {connecting ? t("start.connecting") : t("mon.start")}
       </Button>
-      {mon.mode === "proxy" && !win && <p className="mon-footnote">{t("mon.proxy.footnote")}</p>}
-      {mon.mode === "tap" && <p className="mon-footnote">{t("mon.tap.footnote")}</p>}
+      {mon.mode === "proxy" && !win && (
+        <p className="mon-footnote">{t("mon.proxy.footnote")}</p>
+      )}
+      {mon.mode === "tap" && (
+        <p className="mon-footnote">{t("mon.tap.footnote")}</p>
+      )}
       <p className="mon-footnote">
-        <button type="button" className="mon-link-btn" onClick={() => void openExternal(MONITOR_DOCS_URL)}>
+        <button
+          type="button"
+          className="mon-link-btn"
+          onClick={() => void openExternal(MONITOR_DOCS_URL)}
+        >
           {t("mon.learnMore")} <IconExternalLink size={12} aria-hidden />
         </button>
       </p>
       {error && (
-        <Banner kind="danger" onClose={() => set({ error: null })} closeLabel={t("common.close")}>
+        <Banner
+          kind="danger"
+          onClose={() => set({ error: null })}
+          closeLabel={t("common.close")}
+        >
           {error}
         </Banner>
       )}
@@ -558,15 +762,35 @@ export function MonitorPanel() {
   );
 }
 
-function BaudRow({ value, onChange, error, hint }: { value: string; onChange(v: string): void; error: string | null; hint: string | null }) {
+function BaudRow({
+  value,
+  onChange,
+  error,
+  hint,
+}: {
+  value: string;
+  onChange(v: string): void;
+  error: string | null;
+  hint: string | null;
+}) {
   const t = useT();
   return (
     <div className="start-baud">
       <label className="start-label" htmlFor="mon-baud">
         {t("start.baud")}
       </label>
-      <BaudInput id="mon-baud" value={value} invalid={!!error} describedBy="mon-baud-status" onChange={onChange} />
-      <span id="mon-baud-status" className="start-baud-status" aria-live="polite">
+      <BaudInput
+        id="mon-baud"
+        value={value}
+        invalid={!!error}
+        describedBy="mon-baud-status"
+        onChange={onChange}
+      />
+      <span
+        id="mon-baud-status"
+        className="start-baud-status"
+        aria-live="polite"
+      >
         {error ? <span className="is-error">{t(error)}</span> : hint}
       </span>
     </div>
@@ -625,7 +849,12 @@ function VirtualPortPicker({
 }) {
   const t = useT();
   return (
-    <div className="mon-vports" role="radiogroup" aria-label={t("mon.proxy.virtual")} aria-invalid={invalid || undefined}>
+    <div
+      className="mon-vports"
+      role="radiogroup"
+      aria-label={t("mon.proxy.virtual")}
+      aria-invalid={invalid || undefined}
+    >
       {ports.map((p) => (
         <button
           key={p.name}
@@ -633,7 +862,7 @@ function VirtualPortPicker({
           role="radio"
           aria-checked={p.name === value}
           className={`mon-vport${p.name === value ? " is-selected" : ""}`}
-          title={p.friendlyName}
+          title={portDisplayName(p)}
           onClick={() => onChange(p.name)}
         >
           <span className="pl-mono">{p.name}</span>
@@ -643,4 +872,3 @@ function VirtualPortPicker({
     </div>
   );
 }
-

@@ -208,7 +208,8 @@ byte). `framing` = `{mode: "none"}` · `{mode: "timeout", ms}` ·
 | Tool | Parameters | Result |
 |---|---|---|
 | `get_status` | – | version, mode (`app`/`headless`), open sessions, port count |
-| `list_ports` | – | serial ports with friendly names, USB VID/PID, chip, `openInSession` |
+| `list_ports` | – | serial ports with friendly names, user `alias`/`aliasNote`, USB VID/PID, chip, `openInSession` |
+| `set_port_alias` | `port`, `name?`, `note?` | name the device on a port so it is recognised next time (empty name removes it) |
 | `detect_baud` | `port`, `probe?` (escaped text), `candidates?`, `listen_ms?` | best baud, confidence, scores |
 
 ### Sessions

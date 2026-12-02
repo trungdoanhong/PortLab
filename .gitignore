@@ -11,3 +11,4 @@
 *.tsbuildinfo
 coverage/
 .claude/*.local.json
+/bundles

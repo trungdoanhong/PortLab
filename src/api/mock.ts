@@ -17,7 +17,11 @@ import type { Api } from "./commands";
 import type * as T from "./types";
 import { bytesToB64, b64ToBytes } from "./types";
 import { crc16Modbus, encodePayload } from "../lib/checksum";
-import { defaultVirtualPath, monitorSides, transportPorts } from "../lib/monitor";
+import {
+  defaultVirtualPath,
+  monitorSides,
+  transportPorts,
+} from "../lib/monitor";
 import { bytesToText, concatBytes, textBytes } from "../lib/bytes";
 import { makeMatcher } from "../lib/highlight";
 
@@ -25,14 +29,27 @@ import { makeMatcher } from "../lib/highlight";
 
 const nowUs = () => Date.now() * 1000;
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-const fail = (code: T.ErrorCode, message: string): T.CoreError => ({ code, message });
+const fail = (code: T.ErrorCode, message: string): T.CoreError => ({
+  code,
+  message,
+});
 
 const DEFAULT_SETTINGS: T.AppSettings = {
   theme: "system",
   language: "en",
   maxLogFrames: 100_000,
-  defaultFraming: { mode: "delimiter", delimiter: [0x0a], include: true, timeoutMs: 50 },
-  defaultView: { mode: "text", timestamps: "absolute", ansiColors: true, showTx: true },
+  defaultFraming: {
+    mode: "delimiter",
+    delimiter: [0x0a],
+    include: true,
+    timeoutMs: 50,
+  },
+  defaultView: {
+    mode: "text",
+    timestamps: "absolute",
+    ansiColors: true,
+    showTx: true,
+  },
   checkUpdates: true,
   fontSize: 13,
   lastWorkspace: null,
@@ -145,8 +162,37 @@ if (IS_WIN) {
       chip: "com0com",
     });
 }
-const NATIVE_BAUD: Record<string, number> = { COM3: 115200, COM5: 9600, COM7: 9600 };
+const NATIVE_BAUD: Record<string, number> = {
+  COM3: 115200,
+  COM5: 9600,
+  COM7: 9600,
+};
 let ports = [...PORTS];
+
+// ── device names (persisted per browser) ──
+const ALIAS_KEY = "portlab.mock.aliases";
+type MockAlias = { name: string; note: string | null };
+function loadAliases(): Record<string, MockAlias> {
+  try {
+    return JSON.parse(localStorage.getItem(ALIAS_KEY) ?? "{}") as Record<
+      string,
+      MockAlias
+    >;
+  } catch {
+    return {};
+  }
+}
+function saveAliases(a: Record<string, MockAlias>) {
+  try {
+    localStorage.setItem(ALIAS_KEY, JSON.stringify(a));
+  } catch {
+    /* storage unavailable */
+  }
+}
+function withAlias(p: T.PortInfo): T.PortInfo {
+  const a = loadAliases()[p.name];
+  return { ...p, alias: a?.name ?? null, aliasNote: a?.note ?? null };
+}
 let lateTimerStarted = false;
 
 function startHotplug() {
@@ -168,7 +214,10 @@ interface MockSession {
   log: T.Frame[];
   timers: ReturnType<typeof setTimeout>[];
   intervals: ReturnType<typeof setInterval>[];
-  rxPending: Map<string, { bytes: Uint8Array; timer: ReturnType<typeof setTimeout> | null }>;
+  rxPending: Map<
+    string,
+    { bytes: Uint8Array; timer: ReturnType<typeof setTimeout> | null }
+  >;
   fileLog: string | null;
   dtr: boolean;
   rts: boolean;
@@ -183,19 +232,43 @@ const repeats = new Map<T.JobId, ReturnType<typeof setInterval>>();
 let autoResponses: T.AutoResponseRule[] = [];
 const bridges = new Map<T.JobId, T.BridgeInfo>();
 const profiles = new Map<string, T.DeviceProfile>(
-  Object.entries(loadLocal<Record<string, T.DeviceProfile>>("portlab.mock.profiles", {})),
+  Object.entries(
+    loadLocal<Record<string, T.DeviceProfile>>("portlab.mock.profiles", {}),
+  ),
 );
-let settings: T.AppSettings = loadLocal("portlab.mock.settings", DEFAULT_SETTINGS);
+let settings: T.AppSettings = loadLocal(
+  "portlab.mock.settings",
+  DEFAULT_SETTINGS,
+);
 
-const zeroStats = (): T.Stats => ({ txBytes: 0, rxBytes: 0, txFrames: 0, rxFrames: 0, errors: 0, txRate: 0, rxRate: 0 });
+const zeroStats = (): T.Stats => ({
+  txBytes: 0,
+  rxBytes: 0,
+  txFrames: 0,
+  rxFrames: 0,
+  errors: 0,
+  txRate: 0,
+  rxRate: 0,
+});
 
 function capacity() {
   return Math.max(1000, settings.maxLogFrames);
 }
 
-function pushFrame(s: MockSession, dir: T.Direction, bytes: Uint8Array, peer?: string) {
+function pushFrame(
+  s: MockSession,
+  dir: T.Direction,
+  bytes: Uint8Array,
+  peer?: string,
+) {
   if (bytes.length === 0) return;
-  const f: T.Frame = { session: s.info.id, seq: ++s.seq, ts: nowUs(), dir, data: bytesToB64(bytes) };
+  const f: T.Frame = {
+    session: s.info.id,
+    seq: ++s.seq,
+    ts: nowUs(),
+    dir,
+    data: bytesToB64(bytes),
+  };
   if (peer) f.peer = peer;
   s.log.push(f);
   if (s.log.length > capacity()) s.log.splice(0, s.log.length - capacity());
@@ -220,7 +293,10 @@ function deviceOut(s: MockSession, bytes: Uint8Array, peer?: string) {
     pushFrame(s, "rx", bytes, peer);
     return;
   }
-  const pend = s.rxPending.get(key) ?? { bytes: new Uint8Array(0), timer: null };
+  const pend = s.rxPending.get(key) ?? {
+    bytes: new Uint8Array(0),
+    timer: null,
+  };
   if (pend.timer) clearTimeout(pend.timer);
   let buf = concatBytes(pend.bytes, bytes);
   if (framing.mode === "length") {
@@ -239,12 +315,23 @@ function deviceOut(s: MockSession, bytes: Uint8Array, peer?: string) {
         if (ok) at = i;
       }
       if (at < 0) break;
-      pushFrame(s, "rx", buf.slice(0, framing.include === false ? at : at + d.length), peer);
+      pushFrame(
+        s,
+        "rx",
+        buf.slice(0, framing.include === false ? at : at + d.length),
+        peer,
+      );
       buf = buf.slice(at + d.length);
     }
   }
-  const timeoutMs = (framing.mode === "delimiter" || framing.mode === "length" ? framing.timeoutMs : null) ?? 100;
-  const entry = { bytes: buf, timer: null as ReturnType<typeof setTimeout> | null };
+  const timeoutMs =
+    (framing.mode === "delimiter" || framing.mode === "length"
+      ? framing.timeoutMs
+      : null) ?? 100;
+  const entry = {
+    bytes: buf,
+    timer: null as ReturnType<typeof setTimeout> | null,
+  };
   if (buf.length) {
     entry.timer = setTimeout(() => {
       const p = s.rxPending.get(key);
@@ -266,7 +353,12 @@ function later(s: MockSession, ms: number, fn: () => void) {
 }
 
 function every(s: MockSession, ms: number, fn: () => void) {
-  s.intervals.push(setInterval(() => sessions.has(s.info.id) && s.info.state === "connected" && fn(), ms));
+  s.intervals.push(
+    setInterval(
+      () => sessions.has(s.info.id) && s.info.state === "connected" && fn(),
+      ms,
+    ),
+  );
 }
 
 function setState(s: MockSession, state: T.SessionState, message?: string) {
@@ -280,7 +372,13 @@ function garbage(n: number): Uint8Array {
   return out;
 }
 
-const C = { reset: "\x1b[0m", green: "\x1b[0;32m", yellow: "\x1b[0;33m", red: "\x1b[0;31m", cyan: "\x1b[0;36m" };
+const C = {
+  reset: "\x1b[0m",
+  green: "\x1b[0;32m",
+  yellow: "\x1b[0;33m",
+  red: "\x1b[0;31m",
+  cyan: "\x1b[0;36m",
+};
 
 function espBoot(s: MockSession) {
   const lines = [
@@ -292,7 +390,9 @@ function espBoot(s: MockSession) {
     `${C.yellow}W (533) mqtt: broker not configured, using defaults${C.reset}\r\n`,
     "ready\r\n",
   ];
-  lines.forEach((l, i) => later(s, 120 + i * 60, () => deviceOut(s, textBytes(l))));
+  lines.forEach((l, i) =>
+    later(s, 120 + i * 60, () => deviceOut(s, textBytes(l))),
+  );
 }
 
 // ── monitor (serial proxy / tap) ──
@@ -305,21 +405,32 @@ function withCrc(bytes: number[]): Uint8Array {
 
 /** Modbus RTU slave answer to a request, or null (no answer). */
 function modbusReply(req: Uint8Array, regs: () => number[]): Uint8Array | null {
-  if (req.length < 8 || crc16Modbus(req.slice(0, req.length - 2)) !== (req[req.length - 2] | (req[req.length - 1] << 8)))
+  if (
+    req.length < 8 ||
+    crc16Modbus(req.slice(0, req.length - 2)) !==
+      (req[req.length - 2] | (req[req.length - 1] << 8))
+  )
     return null; // bad CRC: a real slave stays silent
   const [addr, fn] = req;
   if (fn === 0x03 || fn === 0x04) {
     const n = Math.min(16, (req[4] << 8) | req[5]);
     const values = regs().slice(0, n);
     while (values.length < n) values.push(Math.floor(Math.random() * 1000));
-    return withCrc([addr, fn, n * 2, ...values.flatMap((v) => [(v >> 8) & 0xff, v & 0xff])]);
+    return withCrc([
+      addr,
+      fn,
+      n * 2,
+      ...values.flatMap((v) => [(v >> 8) & 0xff, v & 0xff]),
+    ]);
   }
   if (fn === 0x06) return Uint8Array.from(req.slice(0, 8));
   return withCrc([addr, fn | 0x80, 0x01]);
 }
 
 function isModbusLike(bytes: Uint8Array): boolean {
-  return bytes.length >= 4 && bytes[0] >= 1 && bytes[0] <= 247 && !isText(bytes);
+  return (
+    bytes.length >= 4 && bytes[0] >= 1 && bytes[0] <= 247 && !isText(bytes)
+  );
 }
 
 /** Two-sided conversation: side 0 (program / A) asks, side 1 (device / B) answers. */
@@ -330,33 +441,47 @@ function startConversation(s: MockSession, devicePort: string) {
       ["AT\r\n", "\r\nOK\r\n"],
       ["AT+CSQ\r\n", "+CSQ: 23,99\r\n\r\nOK\r\n"],
       ["AT+CREG?\r\n", "+CREG: 0,1\r\n\r\nOK\r\n"],
-      ["AT+CWJAP?\r\n", '+CWJAP:"PortLab-AP","aa:bb:cc:dd:ee:ff",6,-48\r\n\r\nOK\r\n'],
+      [
+        "AT+CWJAP?\r\n",
+        '+CWJAP:"PortLab-AP","aa:bb:cc:dd:ee:ff",6,-48\r\n\r\nOK\r\n',
+      ],
       ["AT+CIPSEND=5\r\n", "\r\nOK\r\n> "],
     ];
     let i = 0;
     every(s, 1600, () => {
       const [q, a] = script[i++ % script.length];
       deviceOut(s, textBytes(q), ask);
-      later(s, 12 + Math.random() * 25, () => deviceOut(s, textBytes(a), answer));
+      later(s, 12 + Math.random() * 25, () =>
+        deviceOut(s, textBytes(a), answer),
+      );
     });
     return;
   }
   let cycle = 0;
-  const regs = () => [2290 + Math.round(Math.random() * 30), 517 + Math.round(Math.random() * 40)];
+  const regs = () => [
+    2290 + Math.round(Math.random() * 30),
+    517 + Math.round(Math.random() * 40),
+  ];
   const poll = () => {
     cycle++;
     const write = cycle % 6 === 0;
-    const req = write ? withCrc([0x01, 0x06, 0x00, 0x10, 0x00, 0x64]) : withCrc([0x01, 0x03, 0x00, 0x00, 0x00, 0x02]);
+    const req = write
+      ? withCrc([0x01, 0x06, 0x00, 0x10, 0x00, 0x64])
+      : withCrc([0x01, 0x03, 0x00, 0x00, 0x00, 0x02]);
     deviceOut(s, req, ask);
     if (cycle % 11 === 0) {
       // The meter misses a poll now and then: the program retries after its timeout.
       later(s, 320, () => {
         deviceOut(s, req, ask);
-        later(s, 15 + Math.random() * 15, () => deviceOut(s, modbusReply(req, regs)!, answer));
+        later(s, 15 + Math.random() * 15, () =>
+          deviceOut(s, modbusReply(req, regs)!, answer),
+        );
       });
       return;
     }
-    later(s, 14 + Math.random() * 18, () => deviceOut(s, modbusReply(req, regs)!, answer));
+    later(s, 14 + Math.random() * 18, () =>
+      deviceOut(s, modbusReply(req, regs)!, answer),
+    );
   };
   every(s, 1000, poll);
   later(s, 250, poll);
@@ -392,10 +517,18 @@ function startDevice(s: MockSession) {
     return;
   }
   if (cfg.type === "serial") {
-    const wrongBaud = NATIVE_BAUD[cfg.port] && NATIVE_BAUD[cfg.port] !== cfg.baud;
-    emit({ kind: "signals", session: s.info.id, signals: { cts: s.rts, dsr: s.dtr, cd: false, ri: false } });
+    const wrongBaud =
+      NATIVE_BAUD[cfg.port] && NATIVE_BAUD[cfg.port] !== cfg.baud;
+    emit({
+      kind: "signals",
+      session: s.info.id,
+      signals: { cts: s.rts, dsr: s.dtr, cd: false, ri: false },
+    });
     if (cfg.port === "COM3") {
-      if (wrongBaud) every(s, 1500, () => deviceOut(s, garbage(12 + Math.floor(Math.random() * 20))));
+      if (wrongBaud)
+        every(s, 1500, () =>
+          deviceOut(s, garbage(12 + Math.floor(Math.random() * 20))),
+        );
       else {
         espBoot(s);
         let t = 1000;
@@ -414,7 +547,15 @@ function startDevice(s: MockSession) {
     } else if (cfg.port === "COM7") {
       let n = 0;
       if (wrongBaud) every(s, 1000, () => deviceOut(s, garbage(10)));
-      else every(s, 1000, () => deviceOut(s, textBytes(`Hello from Arduino! count=${++n} millis=${n * 1000}\r\n`)));
+      else
+        every(s, 1000, () =>
+          deviceOut(
+            s,
+            textBytes(
+              `Hello from Arduino! count=${++n} millis=${n * 1000}\r\n`,
+            ),
+          ),
+        );
     }
   } else if (cfg.type === "tcpServer") {
     const peers = ["192.168.1.23:51234", "192.168.1.40:49822"];
@@ -422,11 +563,18 @@ function startDevice(s: MockSession) {
       later(s, 800 + i * 1700, () => {
         s.info.peers = [...s.info.peers, peer];
         emit({ kind: "peerConnected", session: s.info.id, peer });
-        later(s, 200, () => deviceOut(s, textBytes(`hello from ${peer.split(":")[0]}\n`), peer));
+        later(s, 200, () =>
+          deviceOut(s, textBytes(`hello from ${peer.split(":")[0]}\n`), peer),
+        );
       }),
     );
     every(s, 5000, () => {
-      for (const p of s.info.peers) deviceOut(s, textBytes(`ping ${Math.round(Math.random() * 1000)}\n`), p);
+      for (const p of s.info.peers)
+        deviceOut(
+          s,
+          textBytes(`ping ${Math.round(Math.random() * 1000)}\n`),
+          p,
+        );
     });
   } else if (cfg.type === "udp") {
     const beacon = "192.168.1.77:4210";
@@ -435,7 +583,11 @@ function startDevice(s: MockSession) {
         s.info.peers = [...s.info.peers, beacon];
         emit({ kind: "peerConnected", session: s.info.id, peer: beacon });
       }
-      deviceOut(s, textBytes(`beacon id=7 rssi=${-55 - Math.round(Math.random() * 10)}\n`), beacon);
+      deviceOut(
+        s,
+        textBytes(`beacon id=7 rssi=${-55 - Math.round(Math.random() * 10)}\n`),
+        beacon,
+      );
     });
   }
 }
@@ -448,12 +600,14 @@ function atReply(line: string): string | null {
     return "AT version:2.4.0.0(4c6eb5e - ESP32 - May 20 2022)\r\nSDK version:v4.4.4\r\ncompile time:Jun  1 2022\r\n\r\nOK\r\n";
   if (cmd === "ATI") return "PortLab virtual modem v1.0\r\n\r\nOK\r\n";
   if (cmd === "AT+RST") return "\r\nOK\r\n";
-  if (cmd.startsWith("AT+CWJAP?")) return '+CWJAP:"PortLab-AP","aa:bb:cc:dd:ee:ff",6,-48\r\n\r\nOK\r\n';
+  if (cmd.startsWith("AT+CWJAP?"))
+    return '+CWJAP:"PortLab-AP","aa:bb:cc:dd:ee:ff",6,-48\r\n\r\nOK\r\n';
   return "\r\nERROR\r\n";
 }
 
 function isText(bytes: Uint8Array): boolean {
-  for (const b of bytes) if (b < 0x09 || (b > 0x0d && b < 0x20) || b === 0x7f) return false;
+  for (const b of bytes)
+    if (b < 0x09 || (b > 0x0d && b < 0x20) || b === 0x7f) return false;
   return true;
 }
 
@@ -468,17 +622,20 @@ function deviceIn(s: MockSession, bytes: Uint8Array, target?: T.Target) {
     if (target?.kind === "peer" && target.addr !== device) return;
     if (isModbusLike(bytes)) {
       const reply = modbusReply(bytes, () => [2300, 520]);
-      if (reply) later(s, 15 + Math.random() * 15, () => deviceOut(s, reply, device));
+      if (reply)
+        later(s, 15 + Math.random() * 15, () => deviceOut(s, reply, device));
     } else if (isText(bytes)) {
       for (const line of new TextDecoder().decode(bytes).split(/\r\n|\r|\n/)) {
         const reply = atReply(line);
-        if (reply !== null) later(s, delay, () => deviceOut(s, textBytes(reply), device));
+        if (reply !== null)
+          later(s, delay, () => deviceOut(s, textBytes(reply), device));
       }
     }
     return;
   }
   if (cfg.type === "serial") {
-    const wrongBaud = NATIVE_BAUD[cfg.port] && NATIVE_BAUD[cfg.port] !== cfg.baud;
+    const wrongBaud =
+      NATIVE_BAUD[cfg.port] && NATIVE_BAUD[cfg.port] !== cfg.baud;
     if (wrongBaud) {
       later(s, delay, () => deviceOut(s, garbage(bytes.length + 3)));
       return;
@@ -493,14 +650,18 @@ function deviceIn(s: MockSession, bytes: Uint8Array, target?: T.Target) {
       if (reply === null) continue;
       later(s, delay, () => {
         deviceOut(s, textBytes(reply));
-        if (line.trim().toUpperCase() === "AT+RST" && cfg.port === "COM3") later(s, 300, () => espBoot(s));
+        if (line.trim().toUpperCase() === "AT+RST" && cfg.port === "COM3")
+          later(s, 300, () => espBoot(s));
       });
     }
   } else if (cfg.type === "tcpClient") {
     later(s, delay, () => deviceOut(s, bytes));
   } else if (cfg.type === "tcpServer") {
     const peers = target?.kind === "peer" ? [target.addr] : s.info.peers;
-    for (const p of peers) later(s, delay, () => deviceOut(s, concatBytes(textBytes("ack: "), bytes), p));
+    for (const p of peers)
+      later(s, delay, () =>
+        deviceOut(s, concatBytes(textBytes("ack: "), bytes), p),
+      );
   } else if (cfg.type === "udp") {
     const remote =
       target?.kind === "peer"
@@ -516,11 +677,19 @@ function onRx(s: MockSession, bytes: Uint8Array) {
   // auto-responses (text rules only in the mock)
   const text = bytesToText(bytes);
   for (const r of autoResponses) {
-    if (r.enabled === false || (r.session != null && r.session !== s.info.id)) continue;
+    if (r.enabled === false || (r.session != null && r.session !== s.info.id))
+      continue;
     const m = makeMatcher(r.pattern, r.kind ?? "text");
     if (!m || !m(text, bytes)) continue;
     emit({ kind: "ruleFired", ruleId: r.id, session: s.info.id });
-    later(s, r.delayMs ?? 0, () => void doSend({ session: s.info.id, payload: r.response }).catch(() => {}));
+    later(
+      s,
+      r.delayMs ?? 0,
+      () =>
+        void doSend({ session: s.info.id, payload: r.response }).catch(
+          () => {},
+        ),
+    );
   }
   // bridges
   for (const b of bridges.values()) {
@@ -550,15 +719,22 @@ function getSession(id: T.SessionId): MockSession {
 
 async function doSend(req: T.SendRequest): Promise<number> {
   const s = getSession(req.session);
-  if (s.info.state !== "connected") throw fail("disconnected", "session is not connected");
+  if (s.info.state !== "connected")
+    throw fail("disconnected", "session is not connected");
   const tr = s.info.config.transport;
-  if (tr.type === "serialTap") throw fail("invalidConfig", "a hardware tap is read-only: it cannot send");
+  if (tr.type === "serialTap")
+    throw fail("invalidConfig", "a hardware tap is read-only: it cannot send");
   const enc = encodePayload(req.payload);
-  if (!enc.ok) throw fail("invalidInput", `invalid ${req.payload.format ?? "ascii"} data`);
+  if (!enc.ok)
+    throw fail("invalidInput", `invalid ${req.payload.format ?? "ascii"} data`);
   let peer = req.target?.kind === "peer" ? req.target.addr : undefined;
   if (tr.type === "serialProxy") {
     const sides = s.info.peers;
-    if (peer != null && !sides.includes(peer)) throw fail("invalidInput", `unknown side "${peer}" (use ${sides.join(" or ")})`);
+    if (peer != null && !sides.includes(peer))
+      throw fail(
+        "invalidInput",
+        `unknown side "${peer}" (use ${sides.join(" or ")})`,
+      );
     peer ??= sides[1]; // Target::All = the device side
   }
   pushFrame(s, "tx", enc.bytes, peer);
@@ -579,7 +755,10 @@ function defaultName(cfg: T.TransportConfig): string {
     case "serialProxy":
     case "serialTap": {
       const [a, b] = monitorSides(cfg);
-      const where = cfg.type === "serialProxy" ? portLabel(cfg.device.port) : `${portLabel(cfg.a.port)} + ${portLabel(cfg.b.port)}`;
+      const where =
+        cfg.type === "serialProxy"
+          ? portLabel(cfg.device.port)
+          : `${portLabel(cfg.a.port)} + ${portLabel(cfg.b.port)}`;
       return `${a} ⇄ ${b} · ${where}`;
     }
   }
@@ -588,7 +767,9 @@ function defaultName(cfg: T.TransportConfig): string {
 /** Real ports held by live mock sessions. */
 function busyPorts(): Set<string> {
   const out = new Set<string>();
-  for (const s of sessions.values()) if (s.info.state !== "closed") for (const p of transportPorts(s.info.config.transport)) out.add(p);
+  for (const s of sessions.values())
+    if (s.info.state !== "closed")
+      for (const p of transportPorts(s.info.config.transport)) out.add(p);
   return out;
 }
 
@@ -602,7 +783,8 @@ function startStats() {
       st.rxRate = st.rxBytes - s.lastRx;
       s.lastTx = st.txBytes;
       s.lastRx = st.rxBytes;
-      if (s.info.state === "connected") emit({ kind: "stats", session: s.info.id, stats: { ...st } });
+      if (s.info.state === "connected")
+        emit({ kind: "stats", session: s.info.id, stats: { ...st } });
     }
   }, 1000);
 }
@@ -618,7 +800,11 @@ function stopSession(s: MockSession) {
 
 // ── templates / decoders ──
 
-function ws(name: string, description: string, extra: Partial<T.Workspace>): T.Workspace {
+function ws(
+  name: string,
+  description: string,
+  extra: Partial<T.Workspace>,
+): T.Workspace {
   return {
     schema: 1,
     name,
@@ -641,13 +827,40 @@ const TEMPLATES: T.TemplateInfo[] = [
     source: "builtin",
     workspace: ws("Modem AT", "AT command basics", {
       macros: [
-        { id: "m1", label: "AT", key: "F1", payload: { data: "AT", lineEnding: "crlf" } },
-        { id: "m2", label: "Phiên bản", key: "F2", payload: { data: "AT+GMR", lineEnding: "crlf" } },
-        { id: "m3", label: "ATI", key: "F3", payload: { data: "ATI", lineEnding: "crlf" } },
+        {
+          id: "m1",
+          label: "AT",
+          key: "F1",
+          payload: { data: "AT", lineEnding: "crlf" },
+        },
+        {
+          id: "m2",
+          label: "Phiên bản",
+          key: "F2",
+          payload: { data: "AT+GMR", lineEnding: "crlf" },
+        },
+        {
+          id: "m3",
+          label: "ATI",
+          key: "F3",
+          payload: { data: "ATI", lineEnding: "crlf" },
+        },
       ],
       highlights: [
-        { id: "ok", pattern: "OK", kind: "text", color: "success", enabled: true },
-        { id: "err", pattern: "ERROR", kind: "text", color: "danger", enabled: true },
+        {
+          id: "ok",
+          pattern: "OK",
+          kind: "text",
+          color: "success",
+          enabled: true,
+        },
+        {
+          id: "err",
+          pattern: "ERROR",
+          kind: "text",
+          color: "danger",
+          enabled: true,
+        },
       ],
     }),
   },
@@ -662,7 +875,11 @@ const TEMPLATES: T.TemplateInfo[] = [
           id: "r1",
           label: "Đọc HR 0..9",
           key: "F1",
-          payload: { data: "01 03 00 00 00 0A", format: "hex", checksum: "crc16Modbus" },
+          payload: {
+            data: "01 03 00 00 00 0A",
+            format: "hex",
+            checksum: "crc16Modbus",
+          },
         },
       ],
       decoders: ["modbus-rtu"],
@@ -671,10 +888,19 @@ const TEMPLATES: T.TemplateInfo[] = [
 ];
 
 const DECODERS: T.DecoderInfo[] = [
-  { id: "modbus-rtu", name: "Modbus RTU", description: "Modbus RTU frames with CRC-16", source: "builtin" },
-  { id: "nmea-0183", name: "NMEA 0183", description: "GPS sentences ($GPGGA, $GPRMC…)", source: "builtin" },
+  {
+    id: "modbus-rtu",
+    name: "Modbus RTU",
+    description: "Modbus RTU frames with CRC-16",
+    source: "builtin",
+  },
+  {
+    id: "nmea-0183",
+    name: "NMEA 0183",
+    description: "GPS sentences ($GPGGA, $GPRMC…)",
+    source: "builtin",
+  },
 ];
-
 
 // ── MCP (AI control) ──
 
@@ -687,8 +913,11 @@ let mcpRunId = 0;
 
 function newToken(): string {
   const bytes = new Uint8Array(24);
-  for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
-  return "pl_" + Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  for (let i = 0; i < bytes.length; i++)
+    bytes[i] = Math.floor(Math.random() * 256);
+  return (
+    "pl_" + Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")
+  );
 }
 let mcpToken: string = (() => {
   try {
@@ -713,7 +942,11 @@ function mcpPort(): number {
 function mcpSnippets(port: number, token: string): T.McpClientSnippets {
   const url = `http://127.0.0.1:${port}/mcp`;
   return {
-    claudeDesktop: JSON.stringify({ mcpServers: { portlab: { command: MCP_EXE, args: ["mcp"] } } }, null, 2),
+    claudeDesktop: JSON.stringify(
+      { mcpServers: { portlab: { command: MCP_EXE, args: ["mcp"] } } },
+      null,
+      2,
+    ),
     claudeCode: `claude mcp add portlab -- "${MCP_EXE}" mcp`,
     http: `URL:    ${url}\nHeader: Authorization: Bearer ${token}`,
   };
@@ -723,7 +956,10 @@ function mcpStatusNow(): T.McpStatus {
   const enabled = !!settings.mcpEnabled;
   const port = mcpPort();
   // Ports below 1024 need privileges: simulate a bind error so the error state can be demoed.
-  const error = enabled && port < 1024 ? `could not bind 127.0.0.1:${port}: permission denied` : null;
+  const error =
+    enabled && port < 1024
+      ? `could not bind 127.0.0.1:${port}: permission denied`
+      : null;
   const running = enabled && !error;
   return {
     enabled,
@@ -738,8 +974,19 @@ function mcpStatusNow(): T.McpStatus {
   };
 }
 
-function mcpAct(tool: string, ok: boolean, summary: string, session?: T.SessionId | null) {
-  const a: T.McpActivity = { ts: nowUs(), tool, ok, summary, session: session ?? null };
+function mcpAct(
+  tool: string,
+  ok: boolean,
+  summary: string,
+  session?: T.SessionId | null,
+) {
+  const a: T.McpActivity = {
+    ts: nowUs(),
+    tool,
+    ok,
+    summary,
+    session: session ?? null,
+  };
   for (const l of mcpListeners) l(a);
 }
 
@@ -765,20 +1012,33 @@ function mcpSimulateClient() {
   let sid: T.SessionId | null = null;
   at(3000, () => {
     mcpClients = 1;
-    mcpAct("list_ports", true, `${ports.length} ports: ${ports.map((p) => p.name).join(", ")}`);
+    mcpAct(
+      "list_ports",
+      true,
+      `${ports.length} ports: ${ports.map((p) => p.name).join(", ")}`,
+    );
   });
   at(4500, async () => {
     try {
-      sid = await mockApi.openSession({ transport: { type: "serial", port: "COM3", baud: 115200 } });
+      sid = await mockApi.openSession({
+        transport: { type: "serial", port: "COM3", baud: 115200 },
+      });
       mcpAct("open_serial", true, `COM3 @ 115200 → #${sid}`, sid);
     } catch (e) {
       mcpAct("open_serial", false, (e as T.CoreError).message ?? String(e));
       const existing = [...sessions.values()].find(
-        (s) => s.info.config.transport.type === "serial" && (s.info.config.transport as T.SerialConfig).port === "COM3",
+        (s) =>
+          s.info.config.transport.type === "serial" &&
+          (s.info.config.transport as T.SerialConfig).port === "COM3",
       );
       if (existing) {
         sid = existing.info.id;
-        mcpAct("list_sessions", true, `${sessions.size} open · using #${sid} (COM3)`, sid);
+        mcpAct(
+          "list_sessions",
+          true,
+          `${sessions.size} open · using #${sid} (COM3)`,
+          sid,
+        );
       }
     }
   });
@@ -786,11 +1046,24 @@ function mcpSimulateClient() {
     if (sid == null || !sessions.has(sid)) return;
     const started = Date.now();
     try {
-      const n = await doSend({ session: sid, payload: { data: "AT+GMR", lineEnding: "crlf" } });
+      const n = await doSend({
+        session: sid,
+        payload: { data: "AT+GMR", lineEnding: "crlf" },
+      });
       await sleep(180);
-      mcpAct("send_and_wait", true, `sent "AT+GMR" (${n} B) · matched "OK" in ${Date.now() - started} ms`, sid);
+      mcpAct(
+        "send_and_wait",
+        true,
+        `sent "AT+GMR" (${n} B) · matched "OK" in ${Date.now() - started} ms`,
+        sid,
+      );
     } catch (e) {
-      mcpAct("send_and_wait", false, (e as T.CoreError).message ?? String(e), sid);
+      mcpAct(
+        "send_and_wait",
+        false,
+        (e as T.CoreError).message ?? String(e),
+        sid,
+      );
     }
   });
   at(8500, () => {
@@ -800,12 +1073,23 @@ function mcpSimulateClient() {
   });
   at(10000, () => {
     if (sid == null) return;
-    mcpAct("wait_for", false, `timed out after 1500 ms waiting for "ready" on #${sid}`, sid);
+    mcpAct(
+      "wait_for",
+      false,
+      `timed out after 1500 ms waiting for "ready" on #${sid}`,
+      sid,
+    );
   });
   const poll = (ms: number) =>
     at(ms, () => {
       const s = sid != null ? sessions.get(sid) : undefined;
-      if (s) mcpAct("get_stats", true, `#${s.info.id}: rx ${s.info.stats.rxBytes} B, tx ${s.info.stats.txBytes} B`, s.info.id);
+      if (s)
+        mcpAct(
+          "get_stats",
+          true,
+          `#${s.info.id}: rx ${s.info.stats.rxBytes} B, tx ${s.info.stats.txBytes} B`,
+          s.info.id,
+        );
       poll(20000);
     });
   poll(25000);
@@ -834,27 +1118,71 @@ export const mockApi: Api = {
     startStats();
   },
 
-  appInfo: async () => ({ version: "1.0.0-mock", dataDir: "/mock/data", os: MOCK_OS, arch: "web" }),
+  appInfo: async () => ({
+    version: "1.0.0-mock",
+    dataDir: "/mock/data",
+    os: MOCK_OS,
+    arch: "web",
+  }),
 
   listPorts: async () => {
     startHotplug();
-    return ports.map((p) => ({ ...p }));
+    return ports.map((p) => withAlias({ ...p }));
+  },
+
+  async setPortAlias(port, name, note) {
+    const p = ports.find((x) => x.name === port) ?? {
+      name: port,
+      kind: "unknown" as const,
+      friendlyName: port.split(/[\\/]/).pop() ?? port,
+    };
+    const aliases = loadAliases();
+    const n = name?.trim();
+    if (n && n.length > 64)
+      throw fail("invalidInput", "name is longer than 64 characters");
+    if (n) aliases[port] = { name: n, note: note?.trim() || null };
+    else delete aliases[port];
+    saveAliases(aliases);
+    return withAlias({ ...p });
+  },
+
+  async listPortAliases() {
+    return Object.entries(loadAliases()).map(([port, a]) => ({
+      key: { vid: null, pid: null, serialNumber: null, port },
+      name: a.name,
+      note: a.note,
+      updated: Date.now() * 1000,
+    }));
   },
 
   async detectBaud(req) {
-    if (!ports.some((p) => p.name === req.port) && !isVirtualPath(req.port)) throw fail("notFound", `${req.port} not found`);
-    if (busyPorts().has(req.port)) throw fail("portBusy", `${req.port} is open`);
+    if (!ports.some((p) => p.name === req.port) && !isVirtualPath(req.port))
+      throw fail("notFound", `${req.port} not found`);
+    if (busyPorts().has(req.port))
+      throw fail("portBusy", `${req.port} is open`);
     await sleep(1400);
     // COM3: confident; COM7: only a weak guess (noisy line); COM5 / PTYs: silent.
-    const native = req.port === "COM5" || isVirtualPath(req.port) ? null : (NATIVE_BAUD[req.port] ?? null);
+    const native =
+      req.port === "COM5" || isVirtualPath(req.port)
+        ? null
+        : (NATIVE_BAUD[req.port] ?? null);
     const conf = req.port === "COM7" ? 0.42 : 0.94;
-    const cands = req.candidates ?? [115200, 9600, 57600, 38400, 19200, 230400, 460800, 921600, 4800, 2400, 1200];
+    const cands = req.candidates ?? [
+      115200, 9600, 57600, 38400, 19200, 230400, 460800, 921600, 4800, 2400,
+      1200,
+    ];
     return {
       baud: native,
       confidence: native ? conf : 0,
       scores: cands.map((b) => ({
         baud: b,
-        score: !native ? 0 : b === native ? conf : b === 19200 && req.port === "COM7" ? 0.31 : Math.random() * 0.15,
+        score: !native
+          ? 0
+          : b === native
+            ? conf
+            : b === 19200 && req.port === "COM7"
+              ? 0.31
+              : Math.random() * 0.15,
         bytes: native ? 64 : 0,
       })),
     };
@@ -865,23 +1193,39 @@ export const mockApi: Api = {
     await sleep(120);
     if (t.type === "serial") {
       if (!t.port) throw fail("invalidConfig", "no port selected");
-      if (!ports.some((p) => p.name === t.port) && !isVirtualPath(t.port)) throw fail("notFound", `${t.port} not found`);
-      if (busyPorts().has(t.port)) throw fail("portBusy", `${t.port} is already open`);
+      if (!ports.some((p) => p.name === t.port) && !isVirtualPath(t.port))
+        throw fail("notFound", `${t.port} not found`);
+      if (busyPorts().has(t.port))
+        throw fail("portBusy", `${t.port} is already open`);
     } else if (t.type === "serialProxy" || t.type === "serialTap") {
       const real = transportPorts(t);
       for (const p of real) {
         if (!p) throw fail("invalidConfig", "no port selected");
-        if (!ports.some((x) => x.name === p) && !isVirtualPath(p)) throw fail("notFound", `${p} not found`);
+        if (!ports.some((x) => x.name === p) && !isVirtualPath(p))
+          throw fail("notFound", `${p} not found`);
         if (busyPorts().has(p)) throw fail("portBusy", `${p} is already open`);
       }
-      if (t.type === "serialTap" && t.a.port === t.b.port) throw fail("invalidConfig", "adapters A and B must be different ports");
+      if (t.type === "serialTap" && t.a.port === t.b.port)
+        throw fail("invalidConfig", "adapters A and B must be different ports");
       if (t.type === "serialProxy") {
         if (IS_WIN) {
-          if (!t.virtualPort) throw fail("invalidConfig", "on Windows, pick the com0com port PortLab should open (e.g. CNCB0)");
-          if (!ports.some((x) => x.name === t.virtualPort)) throw fail("notFound", `${t.virtualPort} not found — is com0com installed?`);
-          if (busyPorts().has(t.virtualPort)) throw fail("portBusy", `${t.virtualPort} is already open`);
+          if (!t.virtualPort)
+            throw fail(
+              "invalidConfig",
+              "on Windows, pick the com0com port PortLab should open (e.g. CNCB0)",
+            );
+          if (!ports.some((x) => x.name === t.virtualPort))
+            throw fail(
+              "notFound",
+              `${t.virtualPort} not found — is com0com installed?`,
+            );
+          if (busyPorts().has(t.virtualPort))
+            throw fail("portBusy", `${t.virtualPort} is already open`);
         } else if (t.virtualPort && !t.virtualPort.startsWith("/")) {
-          throw fail("invalidConfig", `virtual port must be an absolute path: ${t.virtualPort}`);
+          throw fail(
+            "invalidConfig",
+            `virtual port must be an absolute path: ${t.virtualPort}`,
+          );
         }
       }
     } else if (t.type === "tcpClient") {
@@ -893,9 +1237,11 @@ export const mockApi: Api = {
         await sleep(1500);
         throw fail("timeout", "connect timed out");
       }
-      if (t.host.endsWith(".invalid")) throw fail("hostUnreachable", "no route to host");
+      if (t.host.endsWith(".invalid"))
+        throw fail("hostUnreachable", "no route to host");
     } else if (t.type === "tcpServer") {
-      if (t.port === 80 || t.port === 443) throw fail("addressInUse", `port ${t.port} in use`);
+      if (t.port === 80 || t.port === 443)
+        throw fail("addressInUse", `port ${t.port} in use`);
     } else if (t.type === "udp") {
       if (t.localPort === 53) throw fail("addressInUse", "port 53 in use");
     }
@@ -909,7 +1255,9 @@ export const mockApi: Api = {
         appName,
         deviceName,
         mirror: t.mirror ?? true,
-        virtualPort: IS_WIN ? t.virtualPort : t.virtualPort || defaultVirtualPath(t.device.port),
+        virtualPort: IS_WIN
+          ? t.virtualPort
+          : t.virtualPort || defaultVirtualPath(t.device.port),
       };
     } else if (t.type === "serialTap") {
       const [aName, bName] = monitorSides(t);
@@ -920,7 +1268,11 @@ export const mockApi: Api = {
       info: {
         id,
         name: config.name || defaultName(transport),
-        config: { ...config, transport, framing: config.framing ?? settings.defaultFraming },
+        config: {
+          ...config,
+          transport,
+          framing: config.framing ?? settings.defaultFraming,
+        },
         state: "connecting",
         stats: zeroStats(),
         peers: [...monitorPeers],
@@ -952,7 +1304,8 @@ export const mockApi: Api = {
     sessions.delete(id);
   },
 
-  listSessions: async () => [...sessions.values()].map((s) => structuredClone(s.info)),
+  listSessions: async () =>
+    [...sessions.values()].map((s) => structuredClone(s.info)),
 
   async renameSession(id, name) {
     getSession(id).info.name = name;
@@ -966,10 +1319,18 @@ export const mockApi: Api = {
 
   async setSignals(id, dtr, rts) {
     const s = getSession(id);
-    if (s.info.config.transport.type !== "serial") throw fail("invalidInput", "not a serial session (monitors have no signals to drive)");
+    if (s.info.config.transport.type !== "serial")
+      throw fail(
+        "invalidInput",
+        "not a serial session (monitors have no signals to drive)",
+      );
     if (dtr !== null) s.dtr = dtr;
     if (rts !== null) s.rts = rts;
-    emit({ kind: "signals", session: id, signals: { cts: s.rts, dsr: s.dtr, cd: s.dtr && s.rts, ri: false } });
+    emit({
+      kind: "signals",
+      session: id,
+      signals: { cts: s.rts, dsr: s.dtr, cd: s.dtr && s.rts, ri: false },
+    });
   },
 
   async sendBreak(id) {
@@ -978,7 +1339,8 @@ export const mockApi: Api = {
 
   async startRepeat(req) {
     getSession(req.send.session);
-    if (!encodePayload(req.send.payload).ok) throw fail("invalidInput", "invalid payload");
+    if (!encodePayload(req.send.payload).ok)
+      throw fail("invalidInput", "invalid payload");
     const job = nextJob++;
     let left = req.count ?? Infinity;
     const tick = () => {
@@ -1008,12 +1370,19 @@ export const mockApi: Api = {
 
   async sendFile(req) {
     const s = getSession(req.session);
-    if (s.info.state !== "connected") throw fail("disconnected", "session is not connected");
+    if (s.info.state !== "connected")
+      throw fail("disconnected", "session is not connected");
     const job = nextJob++;
     const name = req.path.split(/[\\/]/).pop() ?? req.path;
-    const chunks = Array.from({ length: 5 }, (_, i) => textBytes(`# ${name} — chunk ${i + 1}/5\n`));
-    chunks.forEach((c, i) => later(s, (req.delayMs ?? 20) * i + 10, () => pushFrame(s, "tx", c)));
-    later(s, (req.delayMs ?? 20) * chunks.length + 20, () => emit({ kind: "repeatDone", job }));
+    const chunks = Array.from({ length: 5 }, (_, i) =>
+      textBytes(`# ${name} — chunk ${i + 1}/5\n`),
+    );
+    chunks.forEach((c, i) =>
+      later(s, (req.delayMs ?? 20) * i + 10, () => pushFrame(s, "tx", c)),
+    );
+    later(s, (req.delayMs ?? 20) * chunks.length + 20, () =>
+      emit({ kind: "repeatDone", job }),
+    );
     return job;
   },
 
@@ -1023,7 +1392,11 @@ export const mockApi: Api = {
     if (q.afterSeq != null) list = list.filter((f) => f.seq > q.afterSeq!);
     if (q.beforeSeq != null) list = list.filter((f) => f.seq < q.beforeSeq!);
     if (q.filter) {
-      const m = makeMatcher(q.filter.pattern, q.filter.kind ?? "text", q.filter.caseSensitive ?? false);
+      const m = makeMatcher(
+        q.filter.pattern,
+        q.filter.kind ?? "text",
+        q.filter.caseSensitive ?? false,
+      );
       const dir = q.filter.dir;
       list = list.filter((f) => {
         if (dir && f.dir !== dir) return false;
@@ -1032,7 +1405,9 @@ export const mockApi: Api = {
         return m(bytesToText(bytes), bytes);
       });
     }
-    return q.afterSeq != null ? list.slice(0, q.limit) : list.slice(Math.max(0, list.length - q.limit));
+    return q.afterSeq != null
+      ? list.slice(0, q.limit)
+      : list.slice(Math.max(0, list.length - q.limit));
   },
 
   async logClear(id) {
@@ -1068,7 +1443,11 @@ export const mockApi: Api = {
   },
 
   async loadWorkspace(path) {
-    const name = path.split(/[\\/]/).pop()?.replace(/\.json$/i, "") ?? "Workspace";
+    const name =
+      path
+        .split(/[\\/]/)
+        .pop()
+        ?.replace(/\.json$/i, "") ?? "Workspace";
     return ws(name, "", {});
   },
 
@@ -1087,14 +1466,16 @@ export const mockApi: Api = {
   async startBridge(config) {
     getSession(config.a);
     getSession(config.b);
-    if (config.a === config.b) throw fail("invalidInput", "cannot bridge a session to itself");
+    if (config.a === config.b)
+      throw fail("invalidInput", "cannot bridge a session to itself");
     const id = nextJob++;
     bridges.set(id, { id, config, bytesAToB: 0, bytesBToA: 0 });
     return id;
   },
 
   async stopBridge(id) {
-    if (bridges.delete(id)) emit({ kind: "bridgeStopped", id, reason: "stopped" });
+    if (bridges.delete(id))
+      emit({ kind: "bridgeStopped", id, reason: "stopped" });
   },
 
   listBridges: async () => structuredClone([...bridges.values()]),
@@ -1106,13 +1487,20 @@ export const mockApi: Api = {
     const log = (level: T.LogLevel, message: string, at: number) =>
       setTimeout(() => emit({ kind: "scriptLog", runId, level, message }), at);
     log("info", `▶ ${name}`, 50);
-    log("debug", "send(\"AT\\r\\n\")", 300);
-    log("info", "waitFor(\"OK\") ✓", 700);
+    log("debug", 'send("AT\\r\\n")', 300);
+    log("info", 'waitFor("OK") ✓', 700);
     log("warn", "no session selected, using the active one", 900);
     setTimeout(() => {
       emit({
         kind: "scriptDone",
-        result: { runId, ok: true, passed: 2, failed: 0, durationMs: Date.now() - started, error: null },
+        result: {
+          runId,
+          ok: true,
+          passed: 2,
+          failed: 0,
+          durationMs: Date.now() - started,
+          error: null,
+        },
       });
     }, 1200);
     return runId;
@@ -1125,21 +1513,48 @@ export const mockApi: Api = {
   async decode(decoder, data) {
     const bytes = b64ToBytes(data);
     if (decoder === "modbus-rtu") {
-      if (bytes.length < 4) return { decoder, summary: "Frame too short", valid: false, fields: [] };
+      if (bytes.length < 4)
+        return {
+          decoder,
+          summary: "Frame too short",
+          valid: false,
+          fields: [],
+        };
       return {
         decoder,
         summary: `Slave ${bytes[0]} · function 0x${bytes[1].toString(16).padStart(2, "0")}`,
         valid: true,
         fields: [
           { name: "Slave", value: String(bytes[0]), start: 0, end: 1 },
-          { name: "Function", value: `0x${bytes[1].toString(16).padStart(2, "0")}`, start: 1, end: 2 },
-          { name: "Data", value: `${bytes.length - 4} bytes`, start: 2, end: bytes.length - 2 },
-          { name: "CRC", value: "ok", start: bytes.length - 2, end: bytes.length, ok: true },
+          {
+            name: "Function",
+            value: `0x${bytes[1].toString(16).padStart(2, "0")}`,
+            start: 1,
+            end: 2,
+          },
+          {
+            name: "Data",
+            value: `${bytes.length - 4} bytes`,
+            start: 2,
+            end: bytes.length - 2,
+          },
+          {
+            name: "CRC",
+            value: "ok",
+            start: bytes.length - 2,
+            end: bytes.length,
+            ok: true,
+          },
         ],
       };
     }
     const text = bytesToText(bytes);
-    return { decoder, summary: text.slice(0, 40), valid: text.startsWith("$"), fields: [] };
+    return {
+      decoder,
+      summary: text.slice(0, 40),
+      valid: text.startsWith("$"),
+      fields: [],
+    };
   },
 
   listPlugins: async () => [],
@@ -1178,5 +1593,7 @@ export const mockApi: Api = {
 };
 
 function profileKey(k: T.DeviceKey): string {
-  return k.vid != null && k.pid != null ? `${k.vid}:${k.pid}:${k.serialNumber ?? ""}` : `port:${k.port ?? ""}`;
+  return k.vid != null && k.pid != null
+    ? `${k.vid}:${k.pid}:${k.serialNumber ?? ""}`
+    : `port:${k.port ?? ""}`;
 }

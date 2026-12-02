@@ -11,7 +11,7 @@ use std::cmp::Ordering;
 use std::collections::HashSet;
 
 pub use baud_detect::detect_baud;
-pub use watcher::spawn_watcher;
+pub use watcher::{spawn_watcher, spawn_watcher_enriched};
 
 /// All serial ports, sorted: USB first, then by name. On macOS only `/dev/cu.*`
 /// is listed (the `/dev/tty.*` twin is hidden). Bluetooth "incoming port" and
@@ -99,6 +99,8 @@ fn to_port_info_raw(p: serialport::SerialPortInfo) -> PortInfo {
                 product: non_empty(usb.product),
                 chip,
                 name,
+                alias: None,
+                alias_note: None,
             }
         }
         other => {
@@ -117,6 +119,8 @@ fn to_port_info_raw(p: serialport::SerialPortInfo) -> PortInfo {
                 product: None,
                 chip: None,
                 name,
+                alias: None,
+                alias_note: None,
             }
         }
     }

@@ -1,4 +1,5 @@
 // Session lifecycle actions used by the screens, shortcuts and palette commands.
+import { portDisplayName } from "../lib/portName";
 import {
   api,
   isCoreError,
@@ -26,12 +27,25 @@ import { prefillSerial } from "../screens/Start/startStore";
 import { monitorTitle } from "../lib/monitor";
 import { useMonitor } from "./monitor";
 
-const zeroStats = (): Stats => ({ txBytes: 0, rxBytes: 0, txFrames: 0, rxFrames: 0, errors: 0, txRate: 0, rxRate: 0 });
+const zeroStats = (): Stats => ({
+  txBytes: 0,
+  rxBytes: 0,
+  txFrames: 0,
+  rxFrames: 0,
+  errors: 0,
+  txRate: 0,
+  rxRate: 0,
+});
 
-export function transportLabel(cfg: TransportConfig, ports: PortInfo[] = useApp.getState().ports): string {
+export function transportLabel(
+  cfg: TransportConfig,
+  ports: PortInfo[] = useApp.getState().ports,
+): string {
   switch (cfg.type) {
-    case "serial":
-      return ports.find((p) => p.name === cfg.port)?.friendlyName ?? cfg.port;
+    case "serial": {
+      const p = ports.find((x) => x.name === cfg.port);
+      return p ? portDisplayName(p) : cfg.port;
+    }
     case "tcpClient":
       return `${cfg.host}:${cfg.port}`;
     case "tcpServer":
@@ -45,10 +59,18 @@ export function transportLabel(cfg: TransportConfig, ports: PortInfo[] = useApp.
 }
 
 export function deviceKeyFor(port: PortInfo): DeviceKey {
-  return { vid: port.vid ?? null, pid: port.pid ?? null, serialNumber: port.serialNumber ?? null, port: port.name };
+  return {
+    vid: port.vid ?? null,
+    pid: port.pid ?? null,
+    serialNumber: port.serialNumber ?? null,
+    port: port.name,
+  };
 }
 
-async function infoFor(id: SessionId, config: SessionConfig): Promise<SessionInfo> {
+async function infoFor(
+  id: SessionId,
+  config: SessionConfig,
+): Promise<SessionInfo> {
   try {
     const all = await api.listSessions();
     const found = all.find((s) => s.id === id);
@@ -74,11 +96,20 @@ export async function connect(
   const tr = config.transport;
   if (tr.type === "serial" && !tr.port.trim()) {
     // Templates leave the port empty: let the user pick the device on the start screen.
-    prefillSerial(tr, config.framing ?? null, t("start.pickForTemplate", { name: config.name || t("start.tab.serial") }));
+    prefillSerial(
+      tr,
+      config.framing ?? null,
+      t("start.pickForTemplate", {
+        name: config.name || t("start.tab.serial"),
+      }),
+    );
     useApp.getState().showStart();
     return null;
   }
-  const named: SessionConfig = { ...config, name: config.name || transportLabel(config.transport) };
+  const named: SessionConfig = {
+    ...config,
+    name: config.name || transportLabel(config.transport),
+  };
   const done = beginLocalOpen();
   try {
     const id = await api.openSession(named);
@@ -102,7 +133,8 @@ function stopJobs(id: SessionId) {
   const p = useSendPrefs.getState().bySession[id];
   if (!p) return;
   if (p.repeatJob != null) api.stopRepeat(p.repeatJob).catch(() => {});
-  for (const job of Object.values(p.macroJobs)) api.stopRepeat(job).catch(() => {});
+  for (const job of Object.values(p.macroJobs))
+    api.stopRepeat(job).catch(() => {});
   useSendPrefs.getState().patch(id, { repeatJob: null, macroJobs: {} });
 }
 
@@ -112,23 +144,36 @@ export async function disconnect(id: SessionId) {
   try {
     await api.closeSession(id);
   } catch (e) {
-    if (!(isCoreError(e) && e.code === "notFound")) toast(describeError(e, t), "error");
+    if (!(isCoreError(e) && e.code === "notFound"))
+      toast(describeError(e, t), "error");
   }
-  useApp.getState().patchSession(id, (s) => ({ info: { ...s.info, state: "closed", peers: [] }, signals: undefined }));
+  useApp
+    .getState()
+    .patchSession(id, (s) => ({
+      info: { ...s.info, state: "closed", peers: [] },
+      signals: undefined,
+    }));
 }
 
 /**
  * Re-open with the same (or a changed) config. The backend gives a new id, so the tab is
  * replaced in place and the old log is carried over.
  */
-export async function reconnect(id: SessionId, config?: SessionConfig): Promise<SessionId | null> {
+export async function reconnect(
+  id: SessionId,
+  config?: SessionConfig,
+): Promise<SessionId | null> {
   const app = useApp.getState();
   const old = app.sessions[id];
   if (!old) return null;
   const cfg = config ?? old.info.config;
   stopJobs(id);
-  if (old.info.state !== "closed" && old.info.state !== "error") await api.closeSession(id).catch(() => {});
-  app.patchSession(id, (s) => ({ info: { ...s.info, state: "connecting" }, lastError: null }));
+  if (old.info.state !== "closed" && old.info.state !== "error")
+    await api.closeSession(id).catch(() => {});
+  app.patchSession(id, (s) => ({
+    info: { ...s.info, state: "connecting" },
+    lastError: null,
+  }));
   const done = beginLocalOpen();
   try {
     const newId = await api.openSession(cfg);
@@ -144,7 +189,12 @@ export async function reconnect(id: SessionId, config?: SessionConfig): Promise<
       dtr: t0.type === "serial" ? (t0.dtr ?? old.dtr ?? true) : undefined,
       rts: t0.type === "serial" ? (t0.rts ?? old.rts ?? true) : undefined,
     });
-    useApp.getState().addSession(ui, { replace: id, activate: useApp.getState().activeSessionId === id });
+    useApp
+      .getState()
+      .addSession(ui, {
+        replace: id,
+        activate: useApp.getState().activeSessionId === id,
+      });
     moveSendPrefs(id, newId);
     useMonitor.getState().move(id, newId);
     useMcp.getState().moveAiMark(id, newId);
@@ -154,7 +204,9 @@ export async function reconnect(id: SessionId, config?: SessionConfig): Promise<
   } catch (e) {
     useApp.getState().patchSession(id, (s) => ({
       info: { ...s.info, state: "error" },
-      lastError: isCoreError(e) ? { code: e.code, message: e.message } : { code: "other", message: String(e) },
+      lastError: isCoreError(e)
+        ? { code: e.code, message: e.message }
+        : { code: "other", message: String(e) },
     }));
     return null;
   } finally {
@@ -189,8 +241,16 @@ export function activeId(): SessionId | null {
 export function cycleTab(dir: 1 | -1) {
   const s = useApp.getState();
   if (s.order.length === 0) return;
-  const cur = s.screen === "session" && s.activeSessionId != null ? s.order.indexOf(s.activeSessionId) : -1;
-  const next = cur < 0 ? (dir > 0 ? 0 : s.order.length - 1) : (cur + dir + s.order.length) % s.order.length;
+  const cur =
+    s.screen === "session" && s.activeSessionId != null
+      ? s.order.indexOf(s.activeSessionId)
+      : -1;
+  const next =
+    cur < 0
+      ? dir > 0
+        ? 0
+        : s.order.length - 1
+      : (cur + dir + s.order.length) % s.order.length;
   s.setActive(s.order[next]);
 }
 
@@ -208,7 +268,8 @@ export async function saveDeviceProfile(id: SessionId) {
     .saveProfile({
       key: s.device,
       serial,
-      framing: s.info.config.framing ?? useApp.getState().settings!.defaultFraming,
+      framing:
+        s.info.config.framing ?? useApp.getState().settings!.defaultFraming,
       view: s.view,
       lastUsed: Date.now() * 1000,
     })
@@ -225,9 +286,10 @@ export async function exportLog(id: SessionId, format: LogFormat) {
   const s = useApp.getState().sessions[id];
   if (!s) return;
   try {
-    const path = await pickSavePath(`${safeName(s.info.name)}-${fileStamp()}.${EXT[format]}`, [
-      { name: format.toUpperCase(), extensions: [EXT[format]] },
-    ]);
+    const path = await pickSavePath(
+      `${safeName(s.info.name)}-${fileStamp()}.${EXT[format]}`,
+      [{ name: format.toUpperCase(), extensions: [EXT[format]] }],
+    );
     if (!path) return;
     const n = await api.logExport(id, path, format);
     toast(t("log.exported", { n, path }), "success");
@@ -240,12 +302,17 @@ export async function startFileLog(id: SessionId) {
   const s = useApp.getState().sessions[id];
   if (!s) return;
   try {
-    const path = await pickSavePath(`${safeName(s.info.name)}-${fileStamp()}.txt`, [
-      { name: "Text", extensions: ["txt"] },
-      { name: "CSV", extensions: ["csv"] },
-    ]);
+    const path = await pickSavePath(
+      `${safeName(s.info.name)}-${fileStamp()}.txt`,
+      [
+        { name: "Text", extensions: ["txt"] },
+        { name: "CSV", extensions: ["csv"] },
+      ],
+    );
     if (!path) return;
-    const format: LogFormat = path.toLowerCase().endsWith(".csv") ? "csv" : "txt";
+    const format: LogFormat = path.toLowerCase().endsWith(".csv")
+      ? "csv"
+      : "txt";
     await api.startFileLog(id, path, format);
     useApp.getState().patchSession(id, { fileLog: path });
     toast(t("log.fileStarted", { path }), "success");

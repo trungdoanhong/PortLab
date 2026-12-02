@@ -184,6 +184,18 @@ export interface PortInfo {
   product?: string | null;
   friendlyName: string;
   chip?: string | null;
+  /** Name the user gave this device ("Bench PLC"). */
+  alias?: string | null;
+  aliasNote?: string | null;
+}
+
+/** A user-chosen device name (see PortAlias in types.rs for the matching rules). */
+export interface PortAlias {
+  key: DeviceKey;
+  name: string;
+  note?: string | null;
+  /** µs since epoch */
+  updated: Timestamp;
 }
 
 export interface BaudDetectRequest {

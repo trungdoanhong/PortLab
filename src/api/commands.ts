@@ -19,6 +19,10 @@ export const api = {
   // devices
   listPorts: () => invoke<T.PortInfo[]>("list_ports"),
   detectBaud: (req: T.BaudDetectRequest) => invoke<T.BaudDetectResult>("detect_baud", { req }),
+  /** Empty/null name removes the alias. Returns the port with `alias` filled. */
+  setPortAlias: (port: string, name: string | null, note?: string | null) =>
+    invoke<T.PortInfo>("set_port_alias", { port, name, note: note ?? null }),
+  listPortAliases: () => invoke<T.PortAlias[]>("list_port_aliases"),
 
   // sessions
   openSession: (config: T.SessionConfig) => invoke<T.SessionId>("open_session", { config }),

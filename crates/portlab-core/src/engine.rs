@@ -41,7 +41,12 @@ impl Engine {
         let mut decoders = DecoderRegistry::new();
         let (plugin_list, plugin_templates) =
             plugins::load_plugins(&config.plugins_dir(), &mut decoders);
-        device::spawn_watcher(bus.clone(), Duration::from_millis(1000));
+        let alias_store = config.clone();
+        device::spawn_watcher_enriched(
+            bus.clone(),
+            Duration::from_millis(1000),
+            Arc::new(move |p: &mut PortInfo| alias_store.apply_aliases(std::slice::from_mut(p))),
+        );
         Ok(Arc::new(Self {
             bus,
             sessions,
@@ -61,8 +66,49 @@ impl Engine {
     }
 
     // ── devices ──
+    /// All serial ports, with user aliases filled in.
     pub fn list_ports(&self) -> Result<Vec<PortInfo>> {
-        device::list_ports()
+        let mut ports = device::list_ports()?;
+        self.config.apply_aliases(&mut ports);
+        Ok(ports)
+    }
+
+    /// Name (or with an empty/None `name`, un-name) the device currently on `port`.
+    /// The name follows the device across ports when it has a USB serial number.
+    /// Works for ports that are not listed (e.g. a typed /dev path) by port name.
+    pub fn set_port_alias(
+        &self,
+        port: &str,
+        name: Option<&str>,
+        note: Option<&str>,
+    ) -> Result<PortInfo> {
+        let mut info = device::list_ports()?
+            .into_iter()
+            .find(|p| p.name == port || p.name.eq_ignore_ascii_case(port))
+            .unwrap_or_else(|| PortInfo {
+                name: port.to_string(),
+                kind: PortKind::Unknown,
+                vid: None,
+                pid: None,
+                serial_number: None,
+                manufacturer: None,
+                product: None,
+                friendly_name: port.rsplit(['/', '\\']).next().unwrap_or(port).to_string(),
+                chip: None,
+                alias: None,
+                alias_note: None,
+            });
+        if port.trim().is_empty() {
+            return Err(Error::invalid_input("port name is empty"));
+        }
+        self.config.set_alias(&info.device_key(), name, note)?;
+        self.config.apply_aliases(std::slice::from_mut(&mut info));
+        Ok(info)
+    }
+
+    /// Every stored alias, most recently changed first.
+    pub fn list_port_aliases(&self) -> Vec<PortAlias> {
+        self.config.list_aliases()
     }
     pub async fn detect_baud(&self, req: BaudDetectRequest) -> Result<BaudDetectResult> {
         // Also covers ports held by monitor sessions (proxy device, tap adapters).

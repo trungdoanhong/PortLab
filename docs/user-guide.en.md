@@ -67,6 +67,15 @@ even if Windows assigns a different COM number — you just press Connect.
 > **ESP32/Arduino resets when you connect?** Many boards use DTR/RTS for reset.
 > That is normal. To avoid it, set DTR and RTS off in the advanced settings.
 
+**Naming a device.** Hover a device card and click ✎ to give it a name you will
+recognise ("Bench PLC", "GPS on roof") and an optional note. The name becomes the
+card title and the tab name, and an AI assistant sees it too (MCP `list_ports`).
+- Adapters with a USB serial number (CP2102, FTDI, most boards) keep their name on
+  any port, even when Windows gives them another COM number.
+- Adapters without one (most CH340) are recognised by model **and** port: if you
+  move them to another USB socket, name them again.
+- Clear the name and save, or click *Remove name*, to remove it.
+
 ## 2. Network modes: TCP client, TCP server, UDP
 
 On the start screen, pick a network connection type:

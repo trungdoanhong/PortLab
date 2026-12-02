@@ -99,6 +99,8 @@ pub fn run() {
             commands::subscribe_events,
             commands::app_info,
             commands::list_ports,
+            commands::set_port_alias,
+            commands::list_port_aliases,
             commands::detect_baud,
             commands::open_session,
             commands::close_session,

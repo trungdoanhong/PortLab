@@ -17,13 +17,30 @@ const MIN_INTERVAL: Duration = Duration::from_millis(100);
 /// A failed scan is logged and skipped; the task keeps running until the
 /// returned handle is aborted. Must be called from inside a tokio runtime.
 pub fn spawn_watcher(bus: Bus, interval: Duration) -> JoinHandle<()> {
-    spawn_with_scanner(bus, interval, Arc::new(super::list_ports))
+    spawn_with_scanner(
+        bus,
+        interval,
+        Arc::new(super::list_ports),
+        Arc::new(|_: &mut PortInfo| {}),
+    )
+}
+
+/// Like [`spawn_watcher`], but `enrich` fills extra fields (user aliases) of each
+/// port announced in `PortAdded`. Enriched fields never cause add/remove events.
+pub fn spawn_watcher_enriched(bus: Bus, interval: Duration, enrich: Enricher) -> JoinHandle<()> {
+    spawn_with_scanner(bus, interval, Arc::new(super::list_ports), enrich)
 }
 
 type Scanner = Arc<dyn Fn() -> Result<Vec<PortInfo>> + Send + Sync>;
+pub type Enricher = Arc<dyn Fn(&mut PortInfo) + Send + Sync>;
 
 /// Same as [`spawn_watcher`] with an injectable port scanner (used by tests).
-fn spawn_with_scanner(bus: Bus, interval: Duration, scan: Scanner) -> JoinHandle<()> {
+fn spawn_with_scanner(
+    bus: Bus,
+    interval: Duration,
+    scan: Scanner,
+    enrich: Enricher,
+) -> JoinHandle<()> {
     let interval = interval.max(MIN_INTERVAL);
     tokio::spawn(async move {
         let mut ticker = tokio::time::interval(interval);
@@ -59,7 +76,10 @@ fn spawn_with_scanner(bus: Bus, interval: Duration, scan: Scanner) -> JoinHandle
             let current: BTreeMap<String, PortInfo> =
                 ports.into_iter().map(|p| (p.name.clone(), p)).collect();
             if let Some(prev) = &known {
-                for event in diff(prev, &current) {
+                for mut event in diff(prev, &current) {
+                    if let Event::PortAdded { port } = &mut event {
+                        enrich(port);
+                    }
                     bus.emit(event);
                 }
             }
@@ -106,6 +126,8 @@ mod tests {
             product: None,
             friendly_name: name.into(),
             chip: None,
+            alias: None,
+            alias_note: None,
         }
     }
 
@@ -127,7 +149,12 @@ mod tests {
             let script = script.clone();
             Arc::new(move || script.lock().next().unwrap_or_else(|| Ok(vec![port("B")])))
         };
-        let handle = spawn_with_scanner(bus.clone(), Duration::from_millis(500), scanner);
+        let handle = spawn_with_scanner(
+            bus.clone(),
+            Duration::from_millis(500),
+            scanner,
+            Arc::new(|_: &mut PortInfo| {}),
+        );
 
         let mut events = Vec::new();
         for _ in 0..10 {

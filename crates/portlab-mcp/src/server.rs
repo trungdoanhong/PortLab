@@ -594,7 +594,10 @@ impl PortLabMcp {
                 .collect();
             let names: Vec<String> = ports
                 .iter()
-                .map(|p| format!("{} ({})", p.name, p.friendly_name))
+                .map(|p| match &p.alias {
+                    Some(a) => format!("{} \"{a}\" ({})", p.name, p.friendly_name),
+                    None => format!("{} ({})", p.name, p.friendly_name),
+                })
                 .collect();
             ok(
                 if ports.is_empty() {
@@ -608,6 +611,27 @@ impl PortLabMcp {
         }
         .await;
         self.finish("list_ports", None, res)
+    }
+
+    #[tool(
+        description = "Give the device on a serial port a name the user will recognise next time (\"Bench PLC\", \"GPS on roof\"), with an optional note. With a USB serial number the name follows the device to any port; otherwise it is tied to the model and port. An empty name removes it. Names appear in list_ports and in the PortLab window."
+    )]
+    async fn set_port_alias(&self, Parameters(p): Parameters<SetPortAliasArgs>) -> CallToolResult {
+        let res = async {
+            let port = p.port.clone();
+            let name = p.name.clone();
+            let note = p.note.clone();
+            let info = self
+                .blocking(move |e| e.set_port_alias(&port, name.as_deref(), note.as_deref()))
+                .await?;
+            let summary = match &info.alias {
+                Some(a) => format!("{} is now named \"{a}\"", info.name),
+                None => format!("removed the name of {}", info.name),
+            };
+            ok(summary, None, port_json(&info, None))
+        }
+        .await;
+        self.finish("set_port_alias", None, res)
     }
 
     #[tool(

@@ -80,6 +80,25 @@ pub async fn list_ports(engine: Eng<'_>) -> CmdResult<Vec<PortInfo>> {
     blocking(&engine, |e| e.list_ports()).await
 }
 
+/// Name (or with an empty name, un-name) the device on `port`. Returns the port with its alias.
+#[tauri::command]
+pub async fn set_port_alias(
+    engine: Eng<'_>,
+    port: String,
+    name: Option<String>,
+    note: Option<String>,
+) -> CmdResult<PortInfo> {
+    blocking(&engine, move |e| {
+        e.set_port_alias(&port, name.as_deref(), note.as_deref())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn list_port_aliases(engine: Eng<'_>) -> CmdResult<Vec<portlab_core::PortAlias>> {
+    Ok(engine.list_port_aliases())
+}
+
 #[tauri::command]
 pub async fn detect_baud(engine: Eng<'_>, req: BaudDetectRequest) -> CmdResult<BaudDetectResult> {
     engine.detect_baud(req).await

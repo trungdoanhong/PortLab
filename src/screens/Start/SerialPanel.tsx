@@ -1,3 +1,4 @@
+import { portDisplayName } from "../../lib/portName";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   IconChevronDown,
@@ -7,7 +8,12 @@ import {
   IconWand,
   IconWorld,
 } from "@tabler/icons-react";
-import { api, type PortInfo, type SerialConfig, type SessionConfig } from "../../api";
+import {
+  api,
+  type PortInfo,
+  type SerialConfig,
+  type SessionConfig,
+} from "../../api";
 import { useApp } from "../../store/app";
 import { connect, deviceKeyFor, saveDeviceProfile } from "../../store/sessions";
 import { refreshPorts } from "../../store/eventLoop";
@@ -17,7 +23,12 @@ import { describeError, errorMessage } from "../../lib/errors";
 import { serialShort } from "../../lib/format";
 import { validateBaud } from "../../lib/validate";
 import { transportPorts } from "../../lib/monitor";
-import { Banner, Button, IconButton, Spinner } from "../../components/common/controls";
+import {
+  Banner,
+  Button,
+  IconButton,
+  Spinner,
+} from "../../components/common/controls";
 import { FramingEditor } from "../../components/common/FramingEditor";
 import { BaudInput, DeviceCards, LineOptionsGrid } from "./SerialFields";
 import { useStart, type Tri } from "./startStore";
@@ -41,16 +52,21 @@ async function profileFor(port: PortInfo) {
   const cache = useStart.getState().profiles;
   if (port.name in cache) return cache[port.name];
   const prof = await api.getProfile(deviceKeyFor(port)).catch(() => null);
-  useStart.setState((s) => ({ profiles: { ...s.profiles, [port.name]: prof } }));
+  useStart.setState((s) => ({
+    profiles: { ...s.profiles, [port.name]: prof },
+  }));
   return prof;
 }
 
 /** Port name → id of the live session holding it (serial or monitor). */
-export function portsInUse(sessions: ReturnType<typeof useApp.getState>["sessions"]): Map<string, number> {
+export function portsInUse(
+  sessions: ReturnType<typeof useApp.getState>["sessions"],
+): Map<string, number> {
   const m = new Map<string, number>();
   for (const s of Object.values(sessions)) {
     if (s.info.state === "closed" || s.info.state === "error") continue;
-    for (const p of transportPorts(s.info.config.transport)) m.set(p, s.info.id);
+    for (const p of transportPorts(s.info.config.transport))
+      m.set(p, s.info.id);
   }
   return m;
 }
@@ -66,15 +82,23 @@ export async function runDetect(port: string) {
     const result = await api.detectBaud({ port });
     if (token !== detectToken || useStart.getState().selected !== port) return;
     const st = useStart.getState();
-    const patch: Parameters<typeof st.set>[0] = { detect: { status: "done", port, result } };
-    if (result.baud && result.confidence >= MIN_CONFIDENCE && st.baudSource !== "manual") {
+    const patch: Parameters<typeof st.set>[0] = {
+      detect: { status: "done", port, result },
+    };
+    if (
+      result.baud &&
+      result.confidence >= MIN_CONFIDENCE &&
+      st.baudSource !== "manual"
+    ) {
       patch.baud = String(result.baud);
       patch.baudSource = "detected";
     }
     st.set(patch);
   } catch (e) {
     if (token !== detectToken) return;
-    useStart.getState().set({ detect: { status: "error", port, error: errorMessage(e) } });
+    useStart
+      .getState()
+      .set({ detect: { status: "error", port, error: errorMessage(e) } });
   }
 }
 
@@ -138,12 +162,17 @@ export function SerialPanel() {
 
   // Fetch saved profiles for every listed port (for the "last used" hint).
   useEffect(() => {
-    for (const p of ports) if (!(p.name in useStart.getState().profiles)) void profileFor(p);
+    for (const p of ports)
+      if (!(p.name in useStart.getState().profiles)) void profileFor(p);
   }, [ports]);
 
   const profilesReady = ports.every((p) => p.name in st.profiles);
   const sorted = useMemo(
-    () => [...ports].sort((a, b) => Number(newPorts.includes(b.name)) - Number(newPorts.includes(a.name))),
+    () =>
+      [...ports].sort(
+        (a, b) =>
+          Number(newPorts.includes(b.name)) - Number(newPorts.includes(a.name)),
+      ),
     [ports, newPorts],
   );
 
@@ -151,10 +180,21 @@ export function SerialPanel() {
   useEffect(() => {
     const cur = useStart.getState();
     if (cur.manual) return; // a typed path is the user's explicit choice
-    const exists = cur.selected != null && ports.some((p) => p.name === cur.selected);
-    if (cur.selected != null && !exists) cur.set({ selected: null, userPicked: false, detect: { status: "idle" } });
+    const exists =
+      cur.selected != null && ports.some((p) => p.name === cur.selected);
+    if (cur.selected != null && !exists)
+      cur.set({
+        selected: null,
+        userPicked: false,
+        detect: { status: "idle" },
+      });
     if (!profilesReady || ports.length === 0) return;
-    const freshNew = newPorts.filter((n) => ports.some((p) => p.name === n) && !inUse.has(n) && !autoPickedNew.has(n));
+    const freshNew = newPorts.filter(
+      (n) =>
+        ports.some((p) => p.name === n) &&
+        !inUse.has(n) &&
+        !autoPickedNew.has(n),
+    );
     const newest = freshNew[freshNew.length - 1];
     if (newest && !(exists && cur.userPicked)) {
       autoPickedNew.add(newest);
@@ -164,19 +204,25 @@ export function SerialPanel() {
     }
     if (exists) return;
     const free = ports.filter((p) => !inUse.has(p.name));
-    const byUse = [...free].sort((a, b) => (cur.profiles[b.name]?.lastUsed ?? 0) - (cur.profiles[a.name]?.lastUsed ?? 0));
+    const byUse = [...free].sort(
+      (a, b) =>
+        (cur.profiles[b.name]?.lastUsed ?? 0) -
+        (cur.profiles[a.name]?.lastUsed ?? 0),
+    );
     const pick = byUse[0] ?? ports[0];
     if (pick) void selectPort(pick, false);
   }, [ports, newPorts, profilesReady, inUse]);
 
   const selectedPort: PortInfo | null = st.manual
     ? st.selected
-      ? (ports.find((p) => p.name === st.selected) ?? manualPortInfo(st.selected))
+      ? (ports.find((p) => p.name === st.selected) ??
+        manualPortInfo(st.selected))
       : null
     : (ports.find((p) => p.name === st.selected) ?? null);
   const openTab = selectedPort ? inUse.get(selectedPort.name) : undefined;
   const baudErr = validateBaud(st.baud);
-  const framing = st.framing ?? settings?.defaultFraming ?? DEFAULT_SETTINGS.defaultFraming;
+  const framing =
+    st.framing ?? settings?.defaultFraming ?? DEFAULT_SETTINGS.defaultFraming;
 
   const doConnect = async () => {
     if (!selectedPort || baudErr || st.connecting) return;
@@ -185,7 +231,11 @@ export function SerialPanel() {
       return;
     }
     detectToken++;
-    st.set({ connecting: true, error: null, detect: st.detect.status === "running" ? { status: "idle" } : st.detect });
+    st.set({
+      connecting: true,
+      error: null,
+      detect: st.detect.status === "running" ? { status: "idle" } : st.detect,
+    });
     const serial: SerialConfig = {
       port: selectedPort.name,
       baud: Number(st.baud),
@@ -196,10 +246,17 @@ export function SerialPanel() {
       dtr: triValue(st.dtr),
       rts: triValue(st.rts),
     };
-    const config: SessionConfig = { name: selectedPort.friendlyName, transport: { type: "serial", ...serial }, framing };
+    const config: SessionConfig = {
+      name: portDisplayName(selectedPort),
+      transport: { type: "serial", ...serial },
+      framing,
+    };
     try {
       const prof = st.profiles[selectedPort.name];
-      const id = await connect(config, { device: deviceKeyFor(selectedPort), view: prof?.view ?? undefined });
+      const id = await connect(config, {
+        device: deviceKeyFor(selectedPort),
+        view: prof?.view ?? undefined,
+      });
       if (id != null) await saveDeviceProfile(id);
       useStart.setState((s) => {
         const profiles = { ...s.profiles };
@@ -222,12 +279,17 @@ export function SerialPanel() {
     setTimeout(() => manualRef.current?.focus(), 0);
   };
 
-  const prof = selectedPort && !st.manual ? st.profiles[selectedPort.name] : null;
-  const detect = st.detect.port === st.selected ? st.detect : { status: "idle" as const };
+  const prof =
+    selectedPort && !st.manual ? st.profiles[selectedPort.name] : null;
+  const detect =
+    st.detect.port === st.selected ? st.detect : { status: "idle" as const };
   const res = detect.status === "done" ? detect.result : undefined;
   const confident = !!res?.baud && res.confidence >= MIN_CONFIDENCE;
   const candidates = res
-    ? [...res.scores].filter((x) => x.score > 0 && x.bytes > 0).sort((a, b) => b.score - a.score).slice(0, 3)
+    ? [...res.scores]
+        .filter((x) => x.score > 0 && x.bytes > 0)
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 3)
     : [];
   const showForm = ports.length > 0 || st.manualOpen;
 
@@ -240,20 +302,41 @@ export function SerialPanel() {
       }}
     >
       {st.notice && (
-        <Banner kind="info" onClose={() => st.set({ notice: null })} closeLabel={t("common.close")}>
+        <Banner
+          kind="info"
+          onClose={() => st.set({ notice: null })}
+          closeLabel={t("common.close")}
+        >
           {st.notice}
         </Banner>
       )}
       {ports.length === 0 ? (
         <div className="start-empty">
-          <IconPlugConnectedX size={28} stroke={1.5} className="start-empty-icon" aria-hidden />
+          <IconPlugConnectedX
+            size={28}
+            stroke={1.5}
+            className="start-empty-icon"
+            aria-hidden
+          />
           <div className="start-empty-title">{t("start.empty.title")}</div>
           <div className="start-empty-hint">{t("start.empty.hint")}</div>
           <div className="start-empty-actions">
-            <Button size="sm" icon={refreshing ? <Spinner size={12} /> : <IconRefresh size={14} />} onClick={refresh} disabled={refreshing}>
+            <Button
+              size="sm"
+              icon={
+                refreshing ? <Spinner size={12} /> : <IconRefresh size={14} />
+              }
+              onClick={refresh}
+              disabled={refreshing}
+            >
               {t("start.refresh")}
             </Button>
-            <Button size="sm" variant="ghost" icon={<IconWorld size={14} />} onClick={() => st.set({ tab: "network" })}>
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<IconWorld size={14} />}
+              onClick={() => st.set({ tab: "network" })}
+            >
               {t("start.empty.useNetwork")}
             </Button>
           </div>
@@ -262,7 +345,12 @@ export function SerialPanel() {
         <>
           <div className="start-section-head">
             <span>{t("start.devices")}</span>
-            <IconButton label={t("start.refresh")} size="sm" onClick={refresh} disabled={refreshing}>
+            <IconButton
+              label={t("start.refresh")}
+              size="sm"
+              onClick={refresh}
+              disabled={refreshing}
+            >
               {refreshing ? <Spinner size={12} /> : <IconRefresh size={14} />}
             </IconButton>
           </div>
@@ -281,7 +369,9 @@ export function SerialPanel() {
       )}
 
       {st.manualOpen ? (
-        <div className={`start-manual${st.manual && st.selected ? " is-active" : ""}`}>
+        <div
+          className={`start-manual${st.manual && st.selected ? " is-active" : ""}`}
+        >
           <label className="start-label" htmlFor="start-manual">
             {t("start.manualLabel")}
           </label>
@@ -298,12 +388,22 @@ export function SerialPanel() {
               selectToken++;
               detectToken++;
               const v = e.target.value.trim();
-              st.set({ manual: true, selected: v || null, userPicked: true, error: null, detect: { status: "idle" } });
+              st.set({
+                manual: true,
+                selected: v || null,
+                userPicked: true,
+                error: null,
+                detect: { status: "idle" },
+              });
             }}
           />
         </div>
       ) : (
-        <button type="button" className="start-adv-toggle start-manual-link" onClick={openManual}>
+        <button
+          type="button"
+          className="start-adv-toggle start-manual-link"
+          onClick={openManual}
+        >
           {t("start.manualOpen")}
         </button>
       )}
@@ -324,19 +424,36 @@ export function SerialPanel() {
             <Button
               size="sm"
               variant="ghost"
-              icon={detect.status === "running" ? <Spinner size={12} /> : <IconWand size={14} />}
-              disabled={!selectedPort || detect.status === "running" || openTab != null}
+              icon={
+                detect.status === "running" ? (
+                  <Spinner size={12} />
+                ) : (
+                  <IconWand size={14} />
+                )
+              }
+              disabled={
+                !selectedPort || detect.status === "running" || openTab != null
+              }
               onClick={() => selectedPort && runDetect(selectedPort.name)}
             >
               {t("start.autoDetect")}
             </Button>
-            <span id="start-baud-status" className="start-baud-status" aria-live="polite">
+            <span
+              id="start-baud-status"
+              className="start-baud-status"
+              aria-live="polite"
+            >
               {baudErr ? (
                 <span className="is-error">{t(baudErr)}</span>
               ) : detect.status === "running" ? (
                 t("start.detecting")
               ) : confident && res?.baud ? (
-                <span className="is-ok">{t("start.detected", { baud: res.baud, pct: Math.round(res.confidence * 100) })}</span>
+                <span className="is-ok">
+                  {t("start.detected", {
+                    baud: res.baud,
+                    pct: Math.round(res.confidence * 100),
+                  })}
+                </span>
               ) : res && candidates.length ? (
                 <>
                   <span className="is-warn">{t("start.detectUnsure")}</span>
@@ -345,8 +462,13 @@ export function SerialPanel() {
                       key={c.baud}
                       type="button"
                       className="baud-cand pl-mono"
-                      title={t("start.useBaud", { baud: c.baud, pct: Math.round(c.score * 100) })}
-                      onClick={() => st.set({ baud: String(c.baud), baudSource: "manual" })}
+                      title={t("start.useBaud", {
+                        baud: c.baud,
+                        pct: Math.round(c.score * 100),
+                      })}
+                      onClick={() =>
+                        st.set({ baud: String(c.baud), baudSource: "manual" })
+                      }
                     >
                       {c.baud}
                     </button>
@@ -369,22 +491,38 @@ export function SerialPanel() {
               aria-expanded={st.showAdvanced}
               onClick={() => st.set({ showAdvanced: !st.showAdvanced })}
             >
-              {st.showAdvanced ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}
+              {st.showAdvanced ? (
+                <IconChevronDown size={14} />
+              ) : (
+                <IconChevronRight size={14} />
+              )}
               <span>{t("start.advanced")}</span>
               {!st.showAdvanced && (
                 <span className="start-adv-summary">
                   {serialShort(st.dataBits, st.parity, st.stopBits)}
-                  {st.flow !== "none" ? ` · ${t(`serial.flow.${st.flow}`)}` : ""}
+                  {st.flow !== "none"
+                    ? ` · ${t(`serial.flow.${st.flow}`)}`
+                    : ""}
                 </span>
               )}
             </button>
             {st.showAdvanced && (
               <LineOptionsGrid
                 idPrefix="adv"
-                value={{ dataBits: st.dataBits, parity: st.parity, stopBits: st.stopBits, flow: st.flow, dtr: st.dtr, rts: st.rts }}
+                value={{
+                  dataBits: st.dataBits,
+                  parity: st.parity,
+                  stopBits: st.stopBits,
+                  flow: st.flow,
+                  dtr: st.dtr,
+                  rts: st.rts,
+                }}
                 onChange={(p) => st.set(p)}
               >
-                <FramingEditor value={framing} onChange={(f) => st.set({ framing: f })} />
+                <FramingEditor
+                  value={framing}
+                  onChange={(f) => st.set({ framing: f })}
+                />
               </LineOptionsGrid>
             )}
           </div>
@@ -397,12 +535,20 @@ export function SerialPanel() {
             disabled={!selectedPort || !!baudErr || st.connecting}
             icon={st.connecting ? <Spinner size={14} /> : undefined}
           >
-            {st.connecting ? t("start.connecting") : openTab != null ? t("start.goToTab") : t("start.connect")}
+            {st.connecting
+              ? t("start.connecting")
+              : openTab != null
+                ? t("start.goToTab")
+                : t("start.connect")}
           </Button>
         </>
       )}
       {st.error && (
-        <Banner kind="danger" onClose={() => st.set({ error: null })} closeLabel={t("common.close")}>
+        <Banner
+          kind="danger"
+          onClose={() => st.set({ error: null })}
+          closeLabel={t("common.close")}
+        >
           {st.error}
         </Banner>
       )}

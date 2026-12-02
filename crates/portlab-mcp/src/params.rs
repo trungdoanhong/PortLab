@@ -341,6 +341,18 @@ pub struct SessionArg {
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
+pub struct SetPortAliasArgs {
+    /// Serial port name the device is on now, e.g. "COM3" or "/dev/cu.usbserial-0001".
+    pub port: String,
+    /// Name to remember for the device ("Bench PLC"). Empty or omitted removes the name.
+    #[serde(default)]
+    pub name: Option<String>,
+    /// Optional note shown with the name (where it is, what it does).
+    #[serde(default)]
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct DetectBaudArgs {
     /// Serial port name, e.g. "COM3" or "/dev/cu.usbserial-0001".
     pub port: String,
