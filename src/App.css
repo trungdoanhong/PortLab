@@ -115,3 +115,14 @@ select:focus-visible,
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Start-screen tools (AI chip, palette, settings) while no tab bar is shown. */
+.start-tools {
+  position: absolute;
+  top: var(--gap-sm);
+  right: var(--gap-md);
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: var(--gap-xs);
+}

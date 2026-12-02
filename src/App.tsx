@@ -9,7 +9,7 @@ import { onGlobalKeyDown, registerCoreCommands } from "./screens/commands";
 import { CommandPalette } from "./components/palette/CommandPalette";
 import { Toaster } from "./components/common/Toaster";
 import { Spinner } from "./components/common/controls";
-import { AiChip } from "./components/mcp/AiChip";
+import { StartTools } from "./screens/Start/StartTools";
 import { useMcpRoot } from "./components/mcp/useMcpRoot";
 import "./App.css";
 
@@ -18,7 +18,9 @@ export function App() {
   const ready = useApp((s) => s.ready);
   const screen = useApp((s) => s.screen);
   const activeId = useApp((s) => s.activeSessionId);
-  const hasActive = useApp((s) => s.activeSessionId != null && !!s.sessions[s.activeSessionId]);
+  const hasActive = useApp(
+    (s) => s.activeSessionId != null && !!s.sessions[s.activeSessionId],
+  );
   const hasTabs = useApp((s) => s.order.length > 0);
   const lang = useApp((s) => s.settings?.language ?? "en");
 
@@ -45,9 +47,11 @@ export function App() {
     <div className="app">
       {hasTabs && <TabBar />}
       <div className="app-body">
-        {hasActive && activeId != null && <SessionScreen sessionId={activeId} hidden={!showSession} />}
+        {hasActive && activeId != null && (
+          <SessionScreen sessionId={activeId} hidden={!showSession} />
+        )}
         {!showSession && <StartScreen />}
-        {!hasTabs && <AiChip floating />}
+        {!hasTabs && <StartTools />}
       </div>
       <CommandPalette />
       <Toaster />
