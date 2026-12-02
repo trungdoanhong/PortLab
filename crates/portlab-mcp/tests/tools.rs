@@ -14,6 +14,8 @@ const ALL_TOOLS: &[&str] = &[
     "open_tcp_client",
     "open_tcp_server",
     "open_udp",
+    "open_serial_proxy",
+    "open_serial_tap",
     "list_sessions",
     "close_session",
     "rename_session",

@@ -280,6 +280,8 @@ const vi: Dict = {
   "workspace.transport.tcpClient": "TCP client",
   "workspace.transport.tcpServer": "Máy chủ TCP",
   "workspace.transport.udp": "UDP",
+  "workspace.transport.serialProxy": "Giám sát (cổng ảo)",
+  "workspace.transport.serialTap": "Giám sát (nghe trên dây)",
 
   // templates
   "templates.title": "Mẫu có sẵn",
@@ -633,6 +635,8 @@ const en: Dict = {
   "workspace.transport.tcpClient": "TCP client",
   "workspace.transport.tcpServer": "TCP server",
   "workspace.transport.udp": "UDP",
+  "workspace.transport.serialProxy": "Monitor (virtual port)",
+  "workspace.transport.serialTap": "Monitor (hardware tap)",
 
   "templates.title": "Templates",
   "templates.intro": "Get started fast with ready-made settings, macros and rules for common devices.",

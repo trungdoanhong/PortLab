@@ -2,6 +2,7 @@
 // Every key used by ui-core exists in both languages, and vi/en have the same key set.
 import { describe, expect, it } from "vitest";
 import { core } from "../i18n/core";
+import { monitor } from "../i18n/monitor";
 
 const sources = import.meta.glob(
   [
@@ -55,7 +56,10 @@ describe("ui-core i18n", () => {
       for (const m of src.matchAll(/"((?:valid|err)\.[a-zA-Z.]+)"/g)) used.add(m[1]);
     }
     expect(used.size).toBeGreaterThan(100);
-    const missing = [...used].filter((k) => !(k in core.vi) || !(k in core.en));
+    // Monitor texts live in their own dictionary (src/i18n/monitor.ts).
+    const vi = { ...core.vi, ...monitor.vi };
+    const en = { ...core.en, ...monitor.en };
+    const missing = [...used].filter((k) => !(k in vi) || !(k in en));
     expect(missing).toEqual([]);
   });
 

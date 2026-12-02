@@ -1,6 +1,15 @@
 // Start screen form state, kept outside the component so it survives screen switches.
 import { create } from "zustand";
 import type { BaudDetectResult, DeviceProfile, FlowControl, Framing, Parity } from "../../api/types";
+import {
+  DEFAULT_A_NAME,
+  DEFAULT_APP_NAME,
+  DEFAULT_B_NAME,
+  DEFAULT_DEVICE_NAME,
+  type MonitorKind,
+  type ProxyForm,
+  type TapForm,
+} from "../../lib/monitor";
 
 export type NetType = "tcpClient" | "tcpServer" | "udp";
 export type Tri = "default" | "on" | "off";
@@ -37,6 +46,58 @@ export const DEFAULT_NET: NetForm = {
   broadcast: false,
 };
 
+export type StartTab = "serial" | "network" | "monitor";
+
+export interface MonitorForm {
+  mode: MonitorKind;
+  proxy: ProxyForm;
+  tap: TapForm;
+  /** The user edited the virtual path (otherwise it follows the selected device). */
+  virtualTouched: boolean;
+  showAdvanced: boolean;
+  /** null = monitor default (gap-based, see MONITOR_FRAMING). */
+  framing: Framing | null;
+}
+
+/** Monitors group bytes by the pause between them: one frame per message on each side. */
+export const MONITOR_FRAMING: Framing = { mode: "timeout", ms: 20 };
+
+const LINE_DEFAULTS = { baud: "9600", dataBits: 8, parity: "none" as Parity, stopBits: 1, flow: "none" as FlowControl };
+
+export const DEFAULT_MONITOR: MonitorForm = {
+  mode: "proxy",
+  proxy: {
+    ...LINE_DEFAULTS,
+    device: null,
+    appName: DEFAULT_APP_NAME,
+    deviceName: DEFAULT_DEVICE_NAME,
+    mirror: true,
+    virtualPath: "",
+    winPort: "",
+  },
+  tap: { ...LINE_DEFAULTS, a: null, b: null, aName: DEFAULT_A_NAME, bName: DEFAULT_B_NAME },
+  virtualTouched: false,
+  showAdvanced: false,
+  framing: null,
+};
+
+function loadMonitor(): MonitorForm {
+  try {
+    const raw = localStorage.getItem("portlab.start.monitor");
+    if (!raw) return DEFAULT_MONITOR;
+    const v = JSON.parse(raw) as Partial<MonitorForm>;
+    return {
+      ...DEFAULT_MONITOR,
+      ...v,
+      proxy: { ...DEFAULT_MONITOR.proxy, ...v.proxy },
+      tap: { ...DEFAULT_MONITOR.tap, ...v.tap },
+      showAdvanced: false,
+    };
+  } catch {
+    return DEFAULT_MONITOR;
+  }
+}
+
 export interface DetectState {
   status: "idle" | "running" | "done" | "error";
   port?: string;
@@ -45,7 +106,7 @@ export interface DetectState {
 }
 
 export interface StartState {
-  tab: "serial" | "network";
+  tab: StartTab;
   selected: string | null;
   /** user explicitly picked a card (disables auto-selection) */
   userPicked: boolean;
@@ -72,8 +133,20 @@ export interface StartState {
   /** The selected port was typed by hand (virtual/PTY ports are often not listed). */
   manual: boolean;
   manualOpen: boolean;
+  mon: MonitorForm;
   set(p: Partial<StartState>): void;
   setNet(p: Partial<NetForm>): void;
+  setMon(p: Partial<MonitorForm>): void;
+  setProxy(p: Partial<ProxyForm>): void;
+  setTap(p: Partial<TapForm>): void;
+}
+
+function saveMonitor(m: MonitorForm) {
+  try {
+    localStorage.setItem("portlab.start.monitor", JSON.stringify(m));
+  } catch {
+    /* ignore */
+  }
 }
 
 function loadNet(): NetForm {
@@ -109,7 +182,26 @@ export const useStart = create<StartState>()((set) => ({
   notice: null,
   manual: false,
   manualOpen: false,
+  mon: loadMonitor(),
   set: (p) => set(p),
+  setMon: (p) =>
+    set((s) => {
+      const mon = { ...s.mon, ...p };
+      saveMonitor(mon);
+      return { mon, error: null };
+    }),
+  setProxy: (p) =>
+    set((s) => {
+      const mon = { ...s.mon, proxy: { ...s.mon.proxy, ...p } };
+      saveMonitor(mon);
+      return { mon, error: null };
+    }),
+  setTap: (p) =>
+    set((s) => {
+      const mon = { ...s.mon, tap: { ...s.mon.tap, ...p } };
+      saveMonitor(mon);
+      return { mon, error: null };
+    }),
   setNet: (p) =>
     set((s) => {
       const net = { ...s.net, ...p };

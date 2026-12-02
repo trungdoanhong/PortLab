@@ -9,10 +9,15 @@
 // "*.invalid" → unreachable); TCP server gets two fake clients; UDP echoes + a beacon peer.
 // AI control (MCP): when enabled, a fake AI client connects after ~3 s, opens COM3, sends
 // AT+GMR and reads the log; activity is delivered through `mockOnMcpActivity`.
+// Monitor: serial proxy = a program polling the device (Modbus RTU, or AT commands when the
+// device is COM3), virtual port /tmp/portlab-<port>, one "line settings" notice; tap = the
+// same two-sided traffic, read-only. OS = macOS unless localStorage "portlab.mock.os" is
+// "windows" / "linux" (Windows adds com0com ports COM9 ⇄ CNCB0).
 import type { Api } from "./commands";
 import type * as T from "./types";
 import { bytesToB64, b64ToBytes } from "./types";
-import { encodePayload } from "../lib/checksum";
+import { crc16Modbus, encodePayload } from "../lib/checksum";
+import { defaultVirtualPath, monitorSides, transportPorts } from "../lib/monitor";
 import { bytesToText, concatBytes, textBytes } from "../lib/bytes";
 import { makeMatcher } from "../lib/highlight";
 
@@ -104,6 +109,42 @@ const LATE_PORT: T.PortInfo = {
   friendlyName: "Arduino Uno",
   chip: "ATmega16U2",
 };
+const MOCK_OS: string = (() => {
+  try {
+    return localStorage.getItem("portlab.mock.os") || "macos";
+  } catch {
+    return "macos";
+  }
+})();
+const IS_WIN = MOCK_OS === "windows";
+/** USB-RS485 adapter wired to a Modbus energy meter (silent unless polled). */
+const METER_PORT = IS_WIN ? "COM4" : "/dev/cu.usbserial-0001";
+PORTS.push({
+  name: METER_PORT,
+  kind: "usb",
+  vid: 0x0403,
+  pid: 0x6001,
+  serialNumber: "A10KZ3PQ",
+  manufacturer: "FTDI",
+  product: "FT232R USB UART",
+  friendlyName: "USB-RS485 (FT232R)",
+  chip: "FTDI",
+});
+if (IS_WIN) {
+  // com0com pair: the program opens COM9 (renamed CNCA0), PortLab opens CNCB0.
+  for (const name of ["COM9", "CNCB0"])
+    PORTS.push({
+      name,
+      kind: "virtual",
+      vid: null,
+      pid: null,
+      serialNumber: null,
+      manufacturer: "Vyacheslav Frolov",
+      product: "com0com - serial port emulator",
+      friendlyName: `com0com - serial port emulator (${name})`,
+      chip: "com0com",
+    });
+}
 const NATIVE_BAUD: Record<string, number> = { COM3: 115200, COM5: 9600, COM7: 9600 };
 let ports = [...PORTS];
 let lateTimerStarted = false;
@@ -254,8 +295,102 @@ function espBoot(s: MockSession) {
   lines.forEach((l, i) => later(s, 120 + i * 60, () => deviceOut(s, textBytes(l))));
 }
 
+// ── monitor (serial proxy / tap) ──
+
+function withCrc(bytes: number[]): Uint8Array {
+  const b = Uint8Array.from(bytes);
+  const crc = crc16Modbus(b);
+  return Uint8Array.from([...bytes, crc & 0xff, crc >> 8]);
+}
+
+/** Modbus RTU slave answer to a request, or null (no answer). */
+function modbusReply(req: Uint8Array, regs: () => number[]): Uint8Array | null {
+  if (req.length < 8 || crc16Modbus(req.slice(0, req.length - 2)) !== (req[req.length - 2] | (req[req.length - 1] << 8)))
+    return null; // bad CRC: a real slave stays silent
+  const [addr, fn] = req;
+  if (fn === 0x03 || fn === 0x04) {
+    const n = Math.min(16, (req[4] << 8) | req[5]);
+    const values = regs().slice(0, n);
+    while (values.length < n) values.push(Math.floor(Math.random() * 1000));
+    return withCrc([addr, fn, n * 2, ...values.flatMap((v) => [(v >> 8) & 0xff, v & 0xff])]);
+  }
+  if (fn === 0x06) return Uint8Array.from(req.slice(0, 8));
+  return withCrc([addr, fn | 0x80, 0x01]);
+}
+
+function isModbusLike(bytes: Uint8Array): boolean {
+  return bytes.length >= 4 && bytes[0] >= 1 && bytes[0] <= 247 && !isText(bytes);
+}
+
+/** Two-sided conversation: side 0 (program / A) asks, side 1 (device / B) answers. */
+function startConversation(s: MockSession, devicePort: string) {
+  const [ask, answer] = s.info.peers;
+  if (devicePort === "COM3") {
+    const script: [string, string][] = [
+      ["AT\r\n", "\r\nOK\r\n"],
+      ["AT+CSQ\r\n", "+CSQ: 23,99\r\n\r\nOK\r\n"],
+      ["AT+CREG?\r\n", "+CREG: 0,1\r\n\r\nOK\r\n"],
+      ["AT+CWJAP?\r\n", '+CWJAP:"PortLab-AP","aa:bb:cc:dd:ee:ff",6,-48\r\n\r\nOK\r\n'],
+      ["AT+CIPSEND=5\r\n", "\r\nOK\r\n> "],
+    ];
+    let i = 0;
+    every(s, 1600, () => {
+      const [q, a] = script[i++ % script.length];
+      deviceOut(s, textBytes(q), ask);
+      later(s, 12 + Math.random() * 25, () => deviceOut(s, textBytes(a), answer));
+    });
+    return;
+  }
+  let cycle = 0;
+  const regs = () => [2290 + Math.round(Math.random() * 30), 517 + Math.round(Math.random() * 40)];
+  const poll = () => {
+    cycle++;
+    const write = cycle % 6 === 0;
+    const req = write ? withCrc([0x01, 0x06, 0x00, 0x10, 0x00, 0x64]) : withCrc([0x01, 0x03, 0x00, 0x00, 0x00, 0x02]);
+    deviceOut(s, req, ask);
+    if (cycle % 11 === 0) {
+      // The meter misses a poll now and then: the program retries after its timeout.
+      later(s, 320, () => {
+        deviceOut(s, req, ask);
+        later(s, 15 + Math.random() * 15, () => deviceOut(s, modbusReply(req, regs)!, answer));
+      });
+      return;
+    }
+    later(s, 14 + Math.random() * 18, () => deviceOut(s, modbusReply(req, regs)!, answer));
+  };
+  every(s, 1000, poll);
+  later(s, 250, poll);
+}
+
+function startMonitor(s: MockSession) {
+  const cfg = s.info.config.transport;
+  if (cfg.type === "serialProxy") {
+    startConversation(s, cfg.device.port);
+    if (cfg.mirror !== false)
+      later(s, 1200, () => {
+        const d = cfg.device;
+        const fmt = `${d.dataBits ?? 8}${(d.parity ?? "none") === "none" ? "N" : d.parity === "odd" ? "O" : "E"}${d.stopBits ?? 1}`;
+        emit({
+          kind: "notice",
+          session: s.info.id,
+          message: `${s.info.peers[0]} set ${d.baud} ${fmt} — applied to ${portLabel(d.port)}`,
+        });
+      });
+  } else if (cfg.type === "serialTap") {
+    startConversation(s, cfg.a.port);
+  }
+}
+
+function portLabel(p: string): string {
+  return p.split("/").pop() ?? p;
+}
+
 function startDevice(s: MockSession) {
   const cfg = s.info.config.transport;
+  if (cfg.type === "serialProxy" || cfg.type === "serialTap") {
+    startMonitor(s);
+    return;
+  }
   if (cfg.type === "serial") {
     const wrongBaud = NATIVE_BAUD[cfg.port] && NATIVE_BAUD[cfg.port] !== cfg.baud;
     emit({ kind: "signals", session: s.info.id, signals: { cts: s.rts, dsr: s.dtr, cd: false, ri: false } });
@@ -326,6 +461,22 @@ function isText(bytes: Uint8Array): boolean {
 function deviceIn(s: MockSession, bytes: Uint8Array, target?: T.Target) {
   const cfg = s.info.config.transport;
   const delay = 25 + Math.random() * 40;
+  if (cfg.type === "serialProxy") {
+    // Bytes injected towards the device get the device's answer (seen as coming from it);
+    // the program side does not react in the mock.
+    const [, device] = s.info.peers;
+    if (target?.kind === "peer" && target.addr !== device) return;
+    if (isModbusLike(bytes)) {
+      const reply = modbusReply(bytes, () => [2300, 520]);
+      if (reply) later(s, 15 + Math.random() * 15, () => deviceOut(s, reply, device));
+    } else if (isText(bytes)) {
+      for (const line of new TextDecoder().decode(bytes).split(/\r\n|\r|\n/)) {
+        const reply = atReply(line);
+        if (reply !== null) later(s, delay, () => deviceOut(s, textBytes(reply), device));
+      }
+    }
+    return;
+  }
   if (cfg.type === "serial") {
     const wrongBaud = NATIVE_BAUD[cfg.port] && NATIVE_BAUD[cfg.port] !== cfg.baud;
     if (wrongBaud) {
@@ -400,9 +551,16 @@ function getSession(id: T.SessionId): MockSession {
 async function doSend(req: T.SendRequest): Promise<number> {
   const s = getSession(req.session);
   if (s.info.state !== "connected") throw fail("disconnected", "session is not connected");
+  const tr = s.info.config.transport;
+  if (tr.type === "serialTap") throw fail("invalidConfig", "a hardware tap is read-only: it cannot send");
   const enc = encodePayload(req.payload);
   if (!enc.ok) throw fail("invalidInput", `invalid ${req.payload.format ?? "ascii"} data`);
-  const peer = req.target?.kind === "peer" ? req.target.addr : undefined;
+  let peer = req.target?.kind === "peer" ? req.target.addr : undefined;
+  if (tr.type === "serialProxy") {
+    const sides = s.info.peers;
+    if (peer != null && !sides.includes(peer)) throw fail("invalidInput", `unknown side "${peer}" (use ${sides.join(" or ")})`);
+    peer ??= sides[1]; // Target::All = the device side
+  }
   pushFrame(s, "tx", enc.bytes, peer);
   deviceIn(s, enc.bytes, req.target);
   return enc.bytes.length;
@@ -418,7 +576,20 @@ function defaultName(cfg: T.TransportConfig): string {
       return `Server :${cfg.port}`;
     case "udp":
       return `UDP :${cfg.localPort}`;
+    case "serialProxy":
+    case "serialTap": {
+      const [a, b] = monitorSides(cfg);
+      const where = cfg.type === "serialProxy" ? portLabel(cfg.device.port) : `${portLabel(cfg.a.port)} + ${portLabel(cfg.b.port)}`;
+      return `${a} ⇄ ${b} · ${where}`;
+    }
   }
+}
+
+/** Real ports held by live mock sessions. */
+function busyPorts(): Set<string> {
+  const out = new Set<string>();
+  for (const s of sessions.values()) if (s.info.state !== "closed") for (const p of transportPorts(s.info.config.transport)) out.add(p);
+  return out;
 }
 
 let statsTimer: ReturnType<typeof setInterval> | null = null;
@@ -663,7 +834,7 @@ export const mockApi: Api = {
     startStats();
   },
 
-  appInfo: async () => ({ version: "1.0.0-mock", dataDir: "/mock/data", os: "browser", arch: "web" }),
+  appInfo: async () => ({ version: "1.0.0-mock", dataDir: "/mock/data", os: MOCK_OS, arch: "web" }),
 
   listPorts: async () => {
     startHotplug();
@@ -672,8 +843,7 @@ export const mockApi: Api = {
 
   async detectBaud(req) {
     if (!ports.some((p) => p.name === req.port) && !isVirtualPath(req.port)) throw fail("notFound", `${req.port} not found`);
-    if ([...sessions.values()].some((s) => s.info.config.transport.type === "serial" && (s.info.config.transport as T.SerialConfig).port === req.port && s.info.state !== "closed"))
-      throw fail("portBusy", `${req.port} is open`);
+    if (busyPorts().has(req.port)) throw fail("portBusy", `${req.port} is open`);
     await sleep(1400);
     // COM3: confident; COM7: only a weak guess (noisy line); COM5 / PTYs: silent.
     const native = req.port === "COM5" || isVirtualPath(req.port) ? null : (NATIVE_BAUD[req.port] ?? null);
@@ -696,10 +866,24 @@ export const mockApi: Api = {
     if (t.type === "serial") {
       if (!t.port) throw fail("invalidConfig", "no port selected");
       if (!ports.some((p) => p.name === t.port) && !isVirtualPath(t.port)) throw fail("notFound", `${t.port} not found`);
-      const busy = [...sessions.values()].some(
-        (s) => s.info.state !== "closed" && s.info.config.transport.type === "serial" && (s.info.config.transport as T.SerialConfig).port === t.port,
-      );
-      if (busy) throw fail("portBusy", `${t.port} is already open`);
+      if (busyPorts().has(t.port)) throw fail("portBusy", `${t.port} is already open`);
+    } else if (t.type === "serialProxy" || t.type === "serialTap") {
+      const real = transportPorts(t);
+      for (const p of real) {
+        if (!p) throw fail("invalidConfig", "no port selected");
+        if (!ports.some((x) => x.name === p) && !isVirtualPath(p)) throw fail("notFound", `${p} not found`);
+        if (busyPorts().has(p)) throw fail("portBusy", `${p} is already open`);
+      }
+      if (t.type === "serialTap" && t.a.port === t.b.port) throw fail("invalidConfig", "adapters A and B must be different ports");
+      if (t.type === "serialProxy") {
+        if (IS_WIN) {
+          if (!t.virtualPort) throw fail("invalidConfig", "on Windows, pick the com0com port PortLab should open (e.g. CNCB0)");
+          if (!ports.some((x) => x.name === t.virtualPort)) throw fail("notFound", `${t.virtualPort} not found — is com0com installed?`);
+          if (busyPorts().has(t.virtualPort)) throw fail("portBusy", `${t.virtualPort} is already open`);
+        } else if (t.virtualPort && !t.virtualPort.startsWith("/")) {
+          throw fail("invalidConfig", `virtual port must be an absolute path: ${t.virtualPort}`);
+        }
+      }
     } else if (t.type === "tcpClient") {
       if (t.port === 1) {
         await sleep(300);
@@ -716,14 +900,30 @@ export const mockApi: Api = {
       if (t.localPort === 53) throw fail("addressInUse", "port 53 in use");
     }
     const id = nextId++;
+    // Resolve monitor defaults the way the backend does (names, mirror, virtual port path).
+    let transport: T.TransportConfig = t;
+    if (t.type === "serialProxy") {
+      const [appName, deviceName] = monitorSides(t);
+      transport = {
+        ...t,
+        appName,
+        deviceName,
+        mirror: t.mirror ?? true,
+        virtualPort: IS_WIN ? t.virtualPort : t.virtualPort || defaultVirtualPath(t.device.port),
+      };
+    } else if (t.type === "serialTap") {
+      const [aName, bName] = monitorSides(t);
+      transport = { ...t, aName, bName };
+    }
+    const monitorPeers = monitorSides(transport);
     const s: MockSession = {
       info: {
         id,
-        name: config.name || defaultName(t),
-        config: { ...config, framing: config.framing ?? settings.defaultFraming },
+        name: config.name || defaultName(transport),
+        config: { ...config, transport, framing: config.framing ?? settings.defaultFraming },
         state: "connecting",
         stats: zeroStats(),
-        peers: [],
+        peers: [...monitorPeers],
       },
       seq: 0,
       log: [],
@@ -766,7 +966,7 @@ export const mockApi: Api = {
 
   async setSignals(id, dtr, rts) {
     const s = getSession(id);
-    if (s.info.config.transport.type !== "serial") throw fail("invalidInput", "not a serial session");
+    if (s.info.config.transport.type !== "serial") throw fail("invalidInput", "not a serial session (monitors have no signals to drive)");
     if (dtr !== null) s.dtr = dtr;
     if (rts !== null) s.rts = rts;
     emit({ kind: "signals", session: id, signals: { cts: s.rts, dsr: s.dtr, cd: s.dtr && s.rts, ri: false } });

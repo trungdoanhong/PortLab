@@ -10,6 +10,8 @@ import { frames, type FrameEntry } from "./frames";
 import { dispatchCoreEvents } from "./events";
 import { applySettings, DEFAULT_SETTINGS } from "./settings";
 import { mergeFrameLists, sessionsToAdopt, shouldFocusAdopted, unknownSessionIds } from "../lib/sessionSync";
+import { isMonitor } from "../lib/monitor";
+import "./monitor"; // notice events → toasts + per-session list
 
 /** Highest seq seen per session (dedupe + lag re-sync). */
 const lastSeq = new Map<SessionId, number>();
@@ -52,12 +54,18 @@ export function forgetSession(id: SessionId) {
   pendingUnknown.delete(id);
 }
 
+/** Default view of monitor sessions (serial proxy / tap). */
+export const MONITOR_VIEW = { mode: "ascii", timestamps: "delta" } as const;
+
 export function makeSessionUi(info: SessionInfo, extra?: Partial<SessionUi>): SessionUi {
   const settings = useApp.getState().settings ?? DEFAULT_SETTINGS;
   const latest = latestState.get(info.id);
+  const view = { ...DEFAULT_SETTINGS.defaultView, ...settings.defaultView };
+  // Monitors read best as a per-frame log: who sent what, and the gap since the previous frame.
+  if (isMonitor(info.config.transport)) Object.assign(view, MONITOR_VIEW);
   return {
     info: latest ? { ...info, state: latest.state } : info,
-    view: { ...DEFAULT_SETTINGS.defaultView, ...settings.defaultView },
+    view,
     unread: 0,
     lastError: null,
     ...extra,

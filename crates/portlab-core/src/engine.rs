@@ -65,11 +65,8 @@ impl Engine {
         device::list_ports()
     }
     pub async fn detect_baud(&self, req: BaudDetectRequest) -> Result<BaudDetectResult> {
-        let busy = self.sessions.list().into_iter().any(|s| {
-            matches!(&s.config.transport, TransportConfig::Serial(c) if c.port == req.port)
-                && s.state != SessionState::Closed
-        });
-        if busy {
+        // Also covers ports held by monitor sessions (proxy device, tap adapters).
+        if self.sessions.session_using_port(&req.port).is_some() {
             return Err(Error::new(ErrorCode::PortBusy, "port is open in a session"));
         }
         device::detect_baud(req).await

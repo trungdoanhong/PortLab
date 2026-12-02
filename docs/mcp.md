@@ -15,6 +15,7 @@ Example prompts:
 - "Poll Modbus slave 1, holding registers 0–9 on /dev/ttyUSB0, and decode the reply."
 - "Start a TCP server on port 5000 and tell me what the device sends when it connects."
 - "Write a test script that sends `PING` ten times and checks every reply is `PONG`."
+- "Sit between my configuration tool and /dev/ttyUSB0 (`open_serial_proxy`) and explain the protocol they speak."
 
 ## Turning it on
 
@@ -184,7 +185,9 @@ Every connection is a **session** with an id. Its log is a list of **frames**:
   only newer frames and a `nextCursor` for the next call.
 - `text` is the data as UTF-8 with non-printable bytes escaped (`\r`, `\n`, `\xNN`);
   ask for `encoding: "hex"` or `"both"` for binary protocols.
-- `peer` is the remote `ip:port` on TCP-server and UDP sessions.
+- `peer` is the remote `ip:port` on TCP-server and UDP sessions, and the side that
+  sent the bytes on monitor sessions (`App` / `Device` for a serial proxy, `A` / `B`
+  or your names for a tap).
 - Tool results start with a one-line summary followed by JSON. Large results are capped
   at about 64 KB and marked `"truncated": true`; page with `read`.
 - Failures are tool errors with a code: `portBusy`, `permissionDenied`, `notFound`,
@@ -216,16 +219,49 @@ byte). `framing` = `{mode: "none"}` · `{mode: "timeout", ms}` ·
 | `open_tcp_client` | `host`, `port`, `auto_reconnect?` (true), `connect_timeout_ms?`, `framing?`, `name?` | session |
 | `open_tcp_server` | `port` (0 = any), `bind?` (`0.0.0.0`), `max_clients?`, `framing?`, `name?` | session (with the real port) |
 | `open_udp` | `local_port`, `bind?`, `remote_host?`, `remote_port?`, `broadcast?`, `framing?`, `name?` | session |
+| `open_serial_proxy` | `device_port`, `baud?` (default: saved profile, else 115200), `data_bits?`, `parity?`, `stop_bits?`, `flow?`, `virtual_port?`, `app_name?` (`App`), `device_name?` (`Device`), `mirror?` (true), `framing?`, `name?` | session + `virtualPort` (the port the program must open) |
+| `open_serial_tap` | `a_port`, `b_port`, `baud?` (115200), `data_bits?`, `parity?`, `stop_bits?`, `a_name?` (`A`), `b_name?` (`B`), `framing?`, `name?` | session (read-only) |
 | `list_sessions` | – | sessions incl. ones the user opened |
 | `close_session` | `session` | – |
 | `rename_session` | `session`, `name` | – |
 | `set_framing` | `session`, `framing` | – |
 
+### Monitor (protocol debugging)
+
+`open_serial_proxy` puts PortLab **between a program and a serial device**: PortLab
+opens `device_port` and creates a virtual port; the program opens that virtual port
+instead of the real one. Bytes are forwarded unchanged and immediately in both
+directions and logged as `rx` frames whose `peer` is the sender (`App` = the program,
+`Device`). Framing only changes how frames are grouped for display, never the
+forwarding.
+
+- **macOS / Linux**: the virtual port is a symlink, `/tmp/portlab-<device>` by default
+  (`virtual_port` picks another path; an existing regular file is never overwritten).
+  It is removed when the session closes. Its path is in the result (`virtualPort`) and
+  in the session config.
+- **Windows**: install [com0com](https://com0com.sourceforge.net/) and pass PortLab's
+  end of the pair as `virtual_port` (e.g. `"CNCB0"`, required); the program opens the
+  other end (e.g. `"CNCA0"`).
+- `mirror` (default on): when the program changes baud / data bits / parity / stop bits
+  (macOS/Linux) or toggles DTR/RTS (com0com), the device follows and a notice event
+  reports it (`App set 9600 8E1 — applied to …`); the session config shows the new
+  device settings.
+- Inject data with `send` / `send_and_wait` and `peer: "Device"` (to the device, also
+  the default) or `peer: "App"` (to the program, as if the device had sent it);
+  `send_and_wait` then waits for that side's reply. TX frames carry the target side as
+  `peer`. `set_signals` / `send_break` act on the device port.
+
+`open_serial_tap` listens passively with **two receive-only adapters**: adapter `a_port`
+on the line side A transmits on, `b_port` on side B's. Frames are `rx` with `peer` = the
+side name. Sending is rejected (`invalidConfig`). If one adapter is unplugged the
+session goes `reconnecting` (the message names the side) while the other keeps
+capturing.
+
 ### Data
 
 | Tool | Parameters | Result |
 |---|---|---|
-| `send` | `session`, `data`, `format?`, `checksum?`, `line_ending?`, `peer?` | bytes, TX seq range, `nextCursor` |
+| `send` | `session`, `data`, `format?`, `checksum?`, `line_ending?`, `peer?` (TCP server/UDP client, or proxy side `App`/`Device`) | bytes, TX seq range, `nextCursor` |
 | `send_and_wait` | send parameters + `expect?`, `kind?`, `timeout_ms?` (2000), `idle_ms?` (150), `encoding?` | reply frames, `text`, `matched`, `timedOut`, `nextCursor` |
 | `read` | `session`, `after_seq?`, `last?` (50), `dir?`, `filter?`, `kind?`, `encoding?`, `max_frames?` | frames, `nextCursor`, `hasMore` |
 | `wait_for` | `session`, `pattern`, `kind?`, `timeout_ms?` (5000), `after_seq?`, `dir?` | `matched`, frames |
@@ -297,6 +333,7 @@ Câu lệnh mẫu:
 - "Mở COM5 tốc độ 9600, gửi `AT+CSQ` và cho tôi biết chất lượng sóng."
 - "Đọc thanh ghi holding 0–9 của Modbus slave 1 trên /dev/ttyUSB0 và giải mã phản hồi."
 - "Mở TCP server cổng 5000 và cho tôi biết thiết bị gửi gì khi kết nối."
+- "Đứng giữa phần mềm của tôi và /dev/ttyUSB0 (`open_serial_proxy`) rồi giải thích giao thức hai bên trao đổi."
 
 ## Bật tính năng
 

@@ -24,6 +24,7 @@ Mục lục
 13. [Phím tắt](#13-phím-tắt)
 14. [Xử lý sự cố theo thông báo lỗi](#14-xử-lý-sự-cố-theo-thông-báo-lỗi)
 15. [Thử nghiệm không cần phần cứng](#15-thử-nghiệm-không-cần-phần-cứng)
+16. [Giám sát đường truyền nối tiếp](#16-giám-sát-đường-truyền-nối-tiếp)
 
 ---
 
@@ -357,3 +358,20 @@ hệ điều hành, chip USB và file log ứng dụng:
 Mã nguồn PortLab kèm công cụ `vdev` tạo thiết bị ảo: modem AT, slave Modbus,
 GPS NMEA, luồng dữ liệu tốc độ cao… qua cổng serial ảo (macOS/Linux) hoặc TCP/UDP.
 Xem [development.md](development.md#virtual-devices-vdev).
+
+## 16. Giám sát đường truyền nối tiếp
+
+**Màn hình đầu → Giám sát** (hoặc Ctrl/Cmd+K → *Giám sát mới…*) đặt PortLab vào giữa một
+đường truyền nối tiếp để bạn thấy chương trình và thiết bị nói gì với nhau.
+
+- **Giữa chương trình và thiết bị**: chương trình mở một cổng ảo, PortLab chuyển tiếp mọi
+  thứ sang cổng thật. Trên macOS/Linux PortLab tự tạo cổng (`/tmp/portlab-…`, hiện trên thanh
+  tiêu đề kèm nút sao chép); trên Windows cài [com0com](https://sourceforge.net/projects/com0com/)
+  một lần rồi chọn cổng đối. Bạn có thể chèn dữ liệu vào bên nào cũng được (*Gửi tới Device* /
+  *Gửi tới App*).
+- **Nghe trên dây (2 bộ chuyển đổi)**: hai bộ USB-UART nghe trên hai đường (chỉ nối RX + GND).
+  Chỉ đọc, không ảnh hưởng đường truyền.
+
+Mỗi khung có nhãn hướng (`App → Device`, `Device → App`) với hai màu và dấu thời gian chênh
+lệch; Tìm (Ctrl/Cmd+F) lọc được theo bên, bảng giải mã ghi rõ bên gửi của từng khung. Các bước
+cài đặt, sơ đồ đấu dây, độ trễ và xử lý sự cố: **[monitor.md](monitor.md#giám-sát-một-đường-truyền-nối-tiếp)**.

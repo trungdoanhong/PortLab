@@ -45,6 +45,7 @@ mọi công cụ nâng cao chỉ cách một phím **Ctrl/Cmd+K**.
 - Tự động phản hồi theo mẫu (ví dụ nhận `PING` → trả `PONG`)
 - Script kiểm thử JavaScript
 - Cầu nối Serial ↔ TCP/UDP
+- Giám sát đường truyền nối tiếp: đứng giữa chương trình và thiết bị (cổng ảo; com0com trên Windows) hoặc nghe hai đường bằng hai bộ chuyển đổi — biết bên nào gửi gì ([docs/monitor.md](docs/monitor.md#giám-sát-một-đường-truyền-nối-tiếp))
 - Tín hiệu modem DTR/RTS/CTS/DSR/CD/RI
 
 **Tùy biến**

@@ -27,7 +27,7 @@ const HISTORY_MAX = 100;
 export function defaultSendPrefs(transport: TransportType): SendPrefs {
   return {
     format: "ascii",
-    lineEnding: transport === "serial" ? "crlf" : "lf",
+    lineEnding: transport === "serial" || transport === "serialProxy" ? "crlf" : "lf",
     checksum: "none",
     repeatMs: 1000,
     repeatJob: null,

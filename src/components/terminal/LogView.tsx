@@ -28,6 +28,14 @@ import { hasCommand, runCommand } from "../../lib/palette";
 import { Menu, type MenuEntry } from "../common/Popover";
 import { shortcut } from "../common/controls";
 import { frameHex, framePlainText, frameText, frameUid, peerColor, renderAscii } from "./render";
+import {
+  frameRoute,
+  matchesSideFilter,
+  monitorKind,
+  monitorSides,
+  routeWidth,
+  sideFilterOptions,
+} from "../../lib/monitor";
 import { SearchBar, type SearchState } from "./SearchBar";
 
 const EMPTY: readonly FrameEntry[] = [];
@@ -43,9 +51,34 @@ interface RowProps {
   match: 0 | 1 | 2;
   txLabel: string;
   rxLabel: string;
+  /** Monitor sessions: the two side names (stable array) + labels for the route tag. */
+  sides: readonly string[] | null;
+  routeCh: number;
+  routeLabels: RouteLabels | null;
 }
 
-const Row = memo(function Row({ frame: f, prevTs, mode, ts, ansi, hl, selected, match, txLabel, rxLabel }: RowProps) {
+interface RouteLabels {
+  injected: string;
+  sentTitle: (from: string, to: string) => string;
+  injectedTitle: (to: string) => string;
+}
+
+const Row = memo(function Row({
+  frame: f,
+  prevTs,
+  mode,
+  ts,
+  ansi,
+  hl,
+  selected,
+  match,
+  txLabel,
+  rxLabel,
+  sides,
+  routeCh,
+  routeLabels,
+}: RowProps) {
+  const route = sides && routeLabels ? frameRoute(f.dir, f.peer, sides) : null;
   const cls =
     "log-row" +
     (f.dir === "tx" ? " is-tx" : " is-rx") +
@@ -59,10 +92,26 @@ const Row = memo(function Row({ frame: f, prevTs, mode, ts, ansi, hl, selected, 
           {ts === "absolute" ? formatClock(f.ts) : prevTs == null ? "" : formatDelta(f.ts - prevTs)}
         </span>
       )}
-      <span className="log-dir" title={f.dir === "tx" ? txLabel : rxLabel} aria-label={f.dir === "tx" ? txLabel : rxLabel}>
-        {f.dir === "tx" ? "→" : "←"}
-      </span>
-      {f.peer && <span className={`log-peer peer-${peerColor(f.peer)}`}>{f.peer}</span>}
+      {route && routeLabels ? (
+        <span
+          className={`log-route${route.injected ? " is-injected" : ""}${route.color ? ` peer-${route.color}` : ""}`}
+          style={{ width: `${routeCh}ch` }}
+          title={route.injected ? routeLabels.injectedTitle(route.to) : routeLabels.sentTitle(route.from ?? "?", route.to)}
+        >
+          <span className="log-route-from">{route.injected ? routeLabels.injected : route.from}</span>
+          <span className="log-route-arrow" aria-hidden>
+            →
+          </span>
+          <span className="log-route-to">{route.to}</span>
+        </span>
+      ) : (
+        <>
+          <span className="log-dir" title={f.dir === "tx" ? txLabel : rxLabel} aria-label={f.dir === "tx" ? txLabel : rxLabel}>
+            {f.dir === "tx" ? "→" : "←"}
+          </span>
+          {f.peer && <span className={`log-peer peer-${peerColor(f.peer)}`}>{f.peer}</span>}
+        </>
+      )}
       <span className="log-data">
         {mode === "hex" ? (
           <span className="log-hex">{frameHex(f)}</span>
@@ -98,6 +147,24 @@ export function LogView({ sessionId }: { sessionId: SessionId }) {
   const t = useT();
   const view = useApp((s) => s.sessions[sessionId]?.view);
   const state = useApp((s) => s.sessions[sessionId]?.info.state);
+  const transport = useApp((s) => s.sessions[sessionId]?.info.config.transport);
+  const monKind = monitorKind(transport);
+  const sideKey = monKind ? (monitorSides(transport) as string[]).join("\u0000") : "";
+  const sides = useMemo(() => (sideKey ? sideKey.split("\u0000") : null), [sideKey]);
+  const lang = useApp((s) => s.settings?.language ?? "en");
+  const routeLabels = useMemo<RouteLabels | null>(
+    () =>
+      sides
+        ? {
+            injected: t("mon.log.you"),
+            sentTitle: (from, to) => t("mon.log.sentTitle", { from, to }),
+            injectedTitle: (to) => t("mon.log.injectedTitle", { to }),
+          }
+        : null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [sides, lang],
+  );
+  const routeCh = sides && routeLabels ? routeWidth(sides, routeLabels.injected) : 0;
   const highlights = useWorkspace((s) => s.workspace.highlights);
   const fontSize = useApp((s) => s.settings?.fontSize ?? 13);
   const rules = useMemo(() => compileRules(highlights), [highlights]);
@@ -129,11 +196,17 @@ export function LogView({ sessionId }: { sessionId: SessionId }) {
 
   // ── buffer + visible rows ──
   const buf = frames.get(sessionId) ?? EMPTY;
-  // buf mutates in place, so the RX-only index is rebuilt on every render tick.
+  // buf mutates in place, so the filtered index is rebuilt on every render tick.
+  const sideFilter = search.open && sides ? (search.side ?? "all") : "all";
   let visible: number[] | null = null;
-  if (!showTx) {
+  if (!showTx || sideFilter !== "all") {
     visible = [];
-    for (let i = 0; i < buf.length; i++) if (buf[i].dir === "rx") visible.push(i);
+    for (let i = 0; i < buf.length; i++) {
+      const f = buf[i];
+      if (!showTx && f.dir !== "rx") continue;
+      if (sideFilter !== "all" && !matchesSideFilter(f.dir, f.peer, sideFilter, sides ?? [])) continue;
+      visible.push(i);
+    }
   }
   const count = visible ? visible.length : buf.length;
   const frameAt = useCallback((i: number) => (visible ? buf[visible[i]] : buf[i]), [buf, visible]);
@@ -187,7 +260,8 @@ export function LogView({ sessionId }: { sessionId: SessionId }) {
       const r = probe.getBoundingClientRect();
       const rowH = Math.max(12, Math.round(r.height)) + 2; // + row padding
       const charW = Math.max(4, r.width / 10);
-      const gutter = (tsMode === "off" ? 0 : (tsMode === "absolute" ? 13 : 9) * charW) + 3 * charW + 24;
+      const gutter =
+        (tsMode === "off" ? 0 : (tsMode === "absolute" ? 13 : 9) * charW) + (routeCh ? routeCh + 1 : 3) * charW + 24;
       const cols = Math.max(10, Math.floor((el.clientWidth - gutter) / charW));
       setMetrics((m) => (m.rowH === rowH && m.charW === charW && m.cols === cols ? m : { rowH, charW, cols }));
     };
@@ -195,7 +269,7 @@ export function LogView({ sessionId }: { sessionId: SessionId }) {
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [fontSize, tsMode]);
+  }, [fontSize, tsMode, routeCh]);
 
   const estimateSize = useCallback(
     (i: number) => {
@@ -269,7 +343,7 @@ export function LogView({ sessionId }: { sessionId: SessionId }) {
     [search.query, search.kind],
   );
   const invalidQuery = search.query !== "" && matcher === null;
-  const searchKey = `${search.open}|${search.query}|${search.kind}|${search.dir}|${ansi}|${showTx}`;
+  const searchKey = `${search.open}|${search.query}|${search.kind}|${search.dir}|${sideFilter}|${ansi}|${showTx}`;
   const lastSearchRun = useRef({ key: "", len: -1, at: 0 });
   useEffect(() => {
     if (!search.open || !matcher) {
@@ -291,7 +365,7 @@ export function LogView({ sessionId }: { sessionId: SessionId }) {
     const out: number[] = [];
     for (let i = 0; i < count; i++) {
       const f = frameAt(i);
-      if (search.dir !== "all" && f.dir !== search.dir) continue;
+      if (!sides && search.dir !== "all" && f.dir !== search.dir) continue;
       if (matcher(ansi ? framePlainText(f) : frameText(f), f.bytes)) out.push(i);
     }
     setMatches(out);
@@ -455,7 +529,8 @@ export function LogView({ sessionId }: { sessionId: SessionId }) {
           state={search}
           onChange={(p) => setSearch((s) => ({ ...s, ...p }))}
           onClose={() => {
-            setSearch((s) => ({ ...s, open: false }));
+            // The side filter lives in the find bar: closing it shows every frame again.
+            setSearch((s) => ({ ...s, open: false, side: "all" }));
             scrollRef.current?.focus();
           }}
           onNext={() => gotoMatch(1)}
@@ -463,6 +538,8 @@ export function LogView({ sessionId }: { sessionId: SessionId }) {
           total={matches.length}
           current={current}
           invalid={invalidQuery}
+          sides={sides ?? undefined}
+          sideOptions={sides ? sideFilterOptions(monKind) : undefined}
         />
       )}
       <div
@@ -482,7 +559,10 @@ export function LogView({ sessionId }: { sessionId: SessionId }) {
         </span>
         {count === 0 ? (
           <div className="log-empty">
-            {state === "connected" ? t("log.emptyConnected") : state === "connecting" ? t("log.emptyConnecting") : t("log.empty")}
+            {sideFilter !== "all" && buf.length > 0
+              ? t("mon.filter.empty")
+              : state === "connected"
+                ? t("log.emptyConnected") : state === "connecting" ? t("log.emptyConnecting") : t("log.empty")}
           </div>
         ) : (
           <div className="log-inner" style={{ height: virt.getTotalSize() }}>
@@ -505,6 +585,9 @@ export function LogView({ sessionId }: { sessionId: SessionId }) {
                       match={it.index === currentIdx ? 2 : matchSet.has(it.index) ? 1 : 0}
                       txLabel={t("log.tx")}
                       rxLabel={t("log.rx")}
+                      sides={sides}
+                      routeCh={routeCh}
+                      routeLabels={routeLabels}
                     />
                   </div>
                 );

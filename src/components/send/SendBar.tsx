@@ -1,6 +1,6 @@
 // Send bar: input with history, format/line-ending/checksum, repeat, file send, macro chips.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { IconPaperclip, IconPlayerPlay, IconPlayerStopFilled, IconRepeat, IconSend, IconSum } from "@tabler/icons-react";
+import { IconEar, IconPaperclip, IconPlayerPlay, IconPlayerStopFilled, IconRepeat, IconSend, IconSum } from "@tabler/icons-react";
 import { api, type Checksum, type DataFormat, type LineEnding, type Macro, type Payload, type SessionId, type Target } from "../../api";
 import { useApp } from "../../store/app";
 import { defaultSendPrefs, useSendPrefs, type SendPrefs } from "../../store/sendPrefs";
@@ -11,6 +11,7 @@ import { useT } from "../../i18n";
 import { parseByFormat, type ParseError } from "../../lib/bytes";
 import { describeError } from "../../lib/errors";
 import { pickOpenPath } from "../../lib/dialog";
+import { monitorSides, proxyTarget } from "../../lib/monitor";
 import { Button, IconButton, Select } from "../common/controls";
 import { Menu, Popover } from "../common/Popover";
 import "./send.css";
@@ -37,10 +38,33 @@ function parseErrorText(err: ParseError, t: (k: string, v?: Record<string, strin
 }
 
 export function SendBar({ sessionId }: { sessionId: SessionId }) {
+  const transport = useApp((s) => s.sessions[sessionId]?.info.config.transport.type);
+  // A hardware tap only listens: there is nothing to send through.
+  if (transport === "serialTap") return <TapReadOnly />;
+  return <SendBarInner sessionId={sessionId} />;
+}
+
+function TapReadOnly() {
+  const t = useT();
+  return (
+    <div className="send send-readonly" role="note">
+      <IconEar size={15} aria-hidden />
+      <span>
+        <b>{t("mon.send.readOnly")}</b> {t("mon.send.readOnlyHint")}
+      </span>
+    </div>
+  );
+}
+
+function SendBarInner({ sessionId }: { sessionId: SessionId }) {
   const t = useT();
   const transport = useApp((s) => s.sessions[sessionId]?.info.config.transport.type ?? "serial");
   const connected = useApp((s) => s.sessions[sessionId]?.info.state === "connected");
   const peers = useApp((s) => s.sessions[sessionId]?.info.peers);
+  const proxyConfig = useApp((s) => {
+    const tr = s.sessions[sessionId]?.info.config.transport;
+    return tr?.type === "serialProxy" ? tr : null;
+  });
   const stored = useSendPrefs((s) => s.bySession[sessionId]);
   const macros = useWorkspace((s) => s.workspace.macros);
   const prefs: SendPrefs = stored ?? defaultSendPrefs(transport);
@@ -84,8 +108,12 @@ export function SendBar({ sessionId }: { sessionId: SessionId }) {
   const error = parsed.ok ? null : parseErrorText(parsed.error, t);
   const multiPeer = transport === "tcpServer" || transport === "udp";
   const peerList = peers ?? [];
-  const target: Target | undefined =
-    multiPeer && prefs.target !== "all" && peerList.includes(prefs.target) ? { kind: "peer", addr: prefs.target } : undefined;
+  const sides = proxyConfig ? (monitorSides(proxyConfig) as [string, string]) : null;
+  const target: Target | undefined = sides
+    ? proxyTarget(prefs.target, sides)
+    : multiPeer && prefs.target !== "all" && peerList.includes(prefs.target)
+      ? { kind: "peer", addr: prefs.target }
+      : undefined;
 
   const payload = (): Payload => ({
     data: prefs.draft,
@@ -280,6 +308,18 @@ export function SendBar({ sessionId }: { sessionId: SessionId }) {
         >
           {repeating ? <IconPlayerStopFilled size={13} /> : <IconRepeat size={15} />}
         </IconButton>
+        {sides && target?.kind === "peer" && (
+          <Select
+            className={`send-target send-side side-${target.addr === sides[0] ? 0 : 1}`}
+            aria-label={t("send.target")}
+            title={t("mon.send.targetTitle")}
+            value={target.addr}
+            onChange={(e) => patch({ target: e.target.value })}
+          >
+            <option value={sides[1]}>{t("mon.send.to", { side: sides[1] })}</option>
+            <option value={sides[0]}>{t("mon.send.to", { side: sides[0] })}</option>
+          </Select>
+        )}
         {multiPeer && (
           <Select
             className="send-target"

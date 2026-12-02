@@ -17,6 +17,7 @@ import { sendTerminalCommand } from "../store/terminalBus";
 import { t } from "../i18n";
 import { hasCommand, runCommand } from "../lib/palette";
 import { isMac, shortcut } from "../components/common/controls";
+import { useStart } from "./Start/startStore";
 
 function active() {
   const id = activeId();
@@ -41,6 +42,16 @@ export function registerCoreCommands(): () => void {
       shortcut: shortcut("T"),
       keywords: ["connect", "open", "ket noi", "mo cong", "com", "tcp", "udp"],
       run: () => useApp.getState().showStart(),
+    },
+    {
+      id: "session.newMonitor",
+      title: t("mon.cmd.new"),
+      group: gConn,
+      keywords: ["monitor", "sniff", "sniffer", "spy", "proxy", "tap", "man in the middle", "giam sat", "nghe len", "virtual", "com0com"],
+      run: () => {
+        useStart.getState().set({ tab: "monitor", error: null });
+        useApp.getState().showStart();
+      },
     },
     {
       id: "session.disconnect",

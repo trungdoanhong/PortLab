@@ -37,15 +37,18 @@ struct JobEntry {
     cancel: watch::Sender<bool>,
 }
 
-/// Removes a serial port name from `opening_ports` when dropped.
+/// Removes serial port names from `opening_ports` when dropped.
 struct PortReservation<'a> {
     set: &'a Mutex<HashSet<String>>,
-    key: String,
+    keys: Vec<String>,
 }
 
 impl Drop for PortReservation<'_> {
     fn drop(&mut self) {
-        self.set.lock().remove(&self.key);
+        let mut set = self.set.lock();
+        for k in &self.keys {
+            set.remove(k);
+        }
     }
 }
 
@@ -59,11 +62,32 @@ fn port_key(port: &str) -> String {
     }
 }
 
+fn short_port(port: &str) -> String {
+    let p = port.trim();
+    p.strip_prefix("/dev/").unwrap_or(p).to_string()
+}
+
+/// The virtual port a unix serial proxy will publish (its symlink path).
+fn proxy_link(c: &SerialProxyConfig) -> Option<String> {
+    if cfg!(not(unix)) {
+        return None;
+    }
+    Some(
+        c.virtual_port
+            .as_deref()
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| transport::default_virtual_port(&c.device.port)),
+    )
+}
+
 fn default_name(t: &TransportConfig) -> String {
     match t {
-        TransportConfig::Serial(c) => {
-            let p = c.port.trim();
-            p.strip_prefix("/dev/").unwrap_or(p).to_string()
+        TransportConfig::Serial(c) => short_port(&c.port),
+        TransportConfig::SerialProxy(c) => format!("Monitor {}", short_port(&c.device.port)),
+        TransportConfig::SerialTap(c) => {
+            format!("Tap {} / {}", short_port(&c.a.port), short_port(&c.b.port))
         }
         TransportConfig::TcpClient(c) => format!("{}:{}", c.host.trim(), c.port),
         TransportConfig::TcpServer(c) => format!("TCP server :{}", c.port),
@@ -106,32 +130,75 @@ impl SessionManager {
             .ok_or_else(|| session_not_found(id))
     }
 
-    /// Fails with `PortBusy` if `port` is open in another session or being opened.
-    fn reserve_port(&self, port: &str) -> Result<PortReservation<'_>> {
+    /// Session holding serial port `port` open, if any.
+    pub fn session_using_port(&self, port: &str) -> Option<SessionId> {
         let key = port_key(port);
-        let mut opening = self.opening_ports.lock();
-        let open_in = self.sessions.read().values().find_map(|s| {
+        self.sessions.read().values().find_map(|s| {
             let m = s.meta.lock();
-            match &m.config.transport {
-                TransportConfig::Serial(c) if port_key(&c.port) == key => Some(s.id),
-                _ => None,
+            transport::ports_used(&m.config.transport)
+                .iter()
+                .any(|p| port_key(p) == key)
+                .then_some(s.id)
+        })
+    }
+
+    /// Fails with `PortBusy` if one of the ports `t` needs is open in another session
+    /// or being opened. Keys of unix proxy virtual ports are reserved too (two proxies
+    /// cannot publish the same path).
+    fn reserve_ports(&self, t: &TransportConfig) -> Result<PortReservation<'_>> {
+        let mut ports = transport::ports_used(t);
+        let link = match t {
+            TransportConfig::SerialProxy(c) => proxy_link(c),
+            _ => None,
+        };
+        let mut opening = self.opening_ports.lock();
+        for port in &ports {
+            if let Some(id) = self.session_using_port(port) {
+                return Err(Error::new(
+                    ErrorCode::PortBusy,
+                    format!("{port} is already open in session {id}"),
+                ));
             }
-        });
-        if let Some(id) = open_in {
-            return Err(Error::new(
-                ErrorCode::PortBusy,
-                format!("{port} is already open in session {id}"),
-            ));
         }
-        if !opening.insert(key.clone()) {
-            return Err(Error::new(
-                ErrorCode::PortBusy,
-                format!("{port} is already being opened"),
-            ));
+        if let Some(link) = &link {
+            let key = port_key(link);
+            let other = self.sessions.read().values().find_map(|s| {
+                let m = s.meta.lock();
+                match &m.config.transport {
+                    TransportConfig::SerialProxy(c) => proxy_link(c)
+                        .is_some_and(|l| port_key(&l) == key)
+                        .then_some(s.id),
+                    _ => None,
+                }
+            });
+            if let Some(id) = other {
+                return Err(Error::new(
+                    ErrorCode::PortBusy,
+                    format!("virtual port {link} is already published by session {id}"),
+                ));
+            }
+            ports.push(format!("virtual:{link}"));
+        }
+        let mut keys = Vec::with_capacity(ports.len());
+        for port in &ports {
+            let key = port_key(port);
+            if !opening.insert(key.clone()) {
+                for k in &keys {
+                    opening.remove(k);
+                }
+                return Err(Error::new(
+                    ErrorCode::PortBusy,
+                    format!(
+                        "{} is already being opened",
+                        port.trim_start_matches("virtual:")
+                    ),
+                ));
+            }
+            keys.push(key);
         }
         Ok(PortReservation {
             set: &self.opening_ports,
-            key,
+            keys,
         })
     }
 
@@ -140,10 +207,7 @@ impl SessionManager {
     /// first open, address in use) are returned directly as Err.
     pub async fn open(&self, cfg: SessionConfig) -> Result<SessionId> {
         transport::validate(&cfg.transport)?;
-        let _reservation = match &cfg.transport {
-            TransportConfig::Serial(c) => Some(self.reserve_port(&c.port)?),
-            _ => None,
-        };
+        let _reservation = self.reserve_ports(&cfg.transport)?;
 
         let (ev_tx, ev_rx) = mpsc::channel(EVENT_CHANNEL_CAPACITY);
         let (transport, info) = Transport::open(&cfg.transport, ev_tx)
@@ -157,6 +221,11 @@ impl SessionManager {
                 TransportConfig::Udp(c) if c.local_port == 0 => c.local_port = port,
                 _ => {}
             }
+        }
+        if let (Some(vp), TransportConfig::SerialProxy(c)) =
+            (info.virtual_port.clone(), &mut cfg.transport)
+        {
+            c.virtual_port = Some(vp);
         }
         let name = cfg
             .name
@@ -172,7 +241,7 @@ impl SessionManager {
             name: name.clone(),
             config: cfg,
             state,
-            peers: Vec::new(),
+            peers: info.peers.clone(),
         };
         {
             // Under the write lock (no await): anyone reacting to the first State
@@ -262,7 +331,7 @@ impl SessionManager {
         self.get(id)?.send(data, &target).await
     }
 
-    /// Serial only.
+    /// Serial and serial proxy (device side).
     pub async fn set_signals(
         &self,
         id: SessionId,
@@ -276,7 +345,7 @@ impl SessionManager {
         session.transport.set_signals(dtr, rts).await
     }
 
-    /// Serial only.
+    /// Serial and serial proxy (device side).
     pub async fn send_break(&self, id: SessionId, duration_ms: u64) -> Result<()> {
         self.get(id)?
             .transport

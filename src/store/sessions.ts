@@ -23,6 +23,8 @@ import { describeError } from "../lib/errors";
 import { pickSavePath } from "../lib/dialog";
 import { fileStamp } from "../lib/format";
 import { prefillSerial } from "../screens/Start/startStore";
+import { monitorTitle } from "../lib/monitor";
+import { useMonitor } from "./monitor";
 
 const zeroStats = (): Stats => ({ txBytes: 0, rxBytes: 0, txFrames: 0, rxFrames: 0, errors: 0, txRate: 0, rxRate: 0 });
 
@@ -36,6 +38,9 @@ export function transportLabel(cfg: TransportConfig, ports: PortInfo[] = useApp.
       return `${t("net.server")} :${cfg.port}`;
     case "udp":
       return `UDP :${cfg.localPort}`;
+    case "serialProxy":
+    case "serialTap":
+      return monitorTitle(cfg, ports);
   }
 }
 
@@ -141,6 +146,7 @@ export async function reconnect(id: SessionId, config?: SessionConfig): Promise<
     });
     useApp.getState().addSession(ui, { replace: id, activate: useApp.getState().activeSessionId === id });
     moveSendPrefs(id, newId);
+    useMonitor.getState().move(id, newId);
     useMcp.getState().moveAiMark(id, newId);
     frames.drop(id);
     forgetSession(id);
@@ -164,6 +170,7 @@ export async function closeTab(id: SessionId) {
   if (s.info.state !== "closed") api.closeSession(id).catch(() => {});
   useApp.getState().removeSession(id);
   useSendPrefs.getState().drop(id);
+  useMonitor.getState().drop(id);
   frames.drop(id);
   forgetSession(id);
 }

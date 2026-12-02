@@ -12,8 +12,9 @@ use portlab_core::{
     now_us, AppSettings, AutoResponseRule, BaudDetectRequest, BridgeConfig, DataFormat, DeviceKey,
     Direction, Engine, Error, ErrorCode, Event, Frame, Framing, LogFilter, LogFormat, LogLevel,
     LogQuery, Payload, RepeatRequest, Result as CResult, ScriptRequest, SendFileRequest,
-    SendRequest, SerialConfig, SessionConfig, SessionId, SessionInfo, SessionState, Target,
-    TcpClientConfig, TcpServerConfig, TransportConfig, UdpConfig,
+    SendRequest, SerialConfig, SerialProxyConfig, SerialTapConfig, SessionConfig, SessionId,
+    SessionInfo, SessionState, Target, TcpClientConfig, TcpServerConfig, TransportConfig,
+    UdpConfig,
 };
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::tool::ToolCallContext;
@@ -42,7 +43,9 @@ Typical flow:
 4. read {session, after_seq} pages through the log with a cursor: pass the returned next_cursor to get only newer frames. wait_for waits for a pattern.
 5. close_session when done so the port is free for other programs.
 
-Data model: every session log is a list of frames {seq, dir, ts, text/hex}. dir is \"tx\" (sent by PortLab) or \"rx\" (received). seq increases by 1 per frame and is shared by TX and RX, so it is a reliable cursor.
+Monitor (debug the protocol between a program and a device): open_serial_proxy {device_port, baud} puts PortLab in the middle — the program must then open the returned virtualPort instead of the real port; both directions are forwarded unchanged and logged as rx frames whose peer is the sender (\"App\" or \"Device\"). send / send_and_wait with peer \"Device\" or \"App\" inject bytes into one side. open_serial_tap {a_port, b_port} listens passively with two adapters (read-only).
+
+Data model: every session log is a list of frames {seq, dir, ts, text/hex}. dir is \"tx\" (sent by PortLab) or \"rx\" (received); peer names the remote (TCP server/UDP client address, monitor side). seq increases by 1 per frame and is shared by TX and RX, so it is a reliable cursor.
 Encoding: text shows non-printable bytes escaped (\\r \\n \\xNN); ask for encoding \"hex\" or \"both\" for binary protocols. To send binary use format \"hex\" (\"01 03 00 00 00 0A\") and checksum (e.g. \"crc16_modbus\"); format \"escaped\" understands \\r \\n \\xNN.
 Errors come back as tool errors with a code (portBusy = another program holds the port, notFound = no such port/session, timeout, invalidInput = bad hex/regex…).
 Be careful: sends go to real hardware. Do not change settings or write files unless the user asked.";
@@ -213,12 +216,82 @@ impl PortLabMcp {
         ok(summary, Some(id), session_json(&info))
     }
 
+    /// Serial settings for a monitor port: given values, else the device's saved
+    /// profile, else 115200 8N1.
+    async fn monitor_serial(
+        &self,
+        port: &str,
+        baud: Option<u32>,
+        data_bits: Option<u8>,
+        parity: Option<ParityArg>,
+        stop_bits: Option<u8>,
+        flow: Option<FlowArg>,
+    ) -> CResult<SerialConfig> {
+        let port = port.trim().to_string();
+        if port.is_empty() {
+            return Err(Error::invalid_input("port is required (see list_ports)"));
+        }
+        let wanted = port.clone();
+        let info = self
+            .blocking(|e| e.list_ports())
+            .await
+            .ok()
+            .and_then(|ports| ports.into_iter().find(|x| ports_eq(&x.name, &wanted)));
+        let key = DeviceKey {
+            vid: info.as_ref().and_then(|i| i.vid),
+            pid: info.as_ref().and_then(|i| i.pid),
+            serial_number: info.as_ref().and_then(|i| i.serial_number.clone()),
+            port: Some(port.clone()),
+        };
+        let base = self.engine.get_profile(&key).map(|pr| pr.serial);
+        let baud = baud.or(base.as_ref().map(|b| b.baud)).unwrap_or(115200);
+        if baud == 0 {
+            return Err(Error::invalid_input("baud must be > 0"));
+        }
+        Ok(SerialConfig {
+            port,
+            baud,
+            data_bits: data_bits
+                .or(base.as_ref().map(|b| b.data_bits))
+                .unwrap_or(8),
+            parity: parity
+                .map(Into::into)
+                .or(base.as_ref().map(|b| b.parity))
+                .unwrap_or_default(),
+            stop_bits: stop_bits
+                .or(base.as_ref().map(|b| b.stop_bits))
+                .unwrap_or(1),
+            flow: flow
+                .map(Into::into)
+                .or(base.as_ref().map(|b| b.flow))
+                .unwrap_or_default(),
+            dtr: None,
+            rts: None,
+        })
+    }
+
     fn framing_or_default(&self, f: &Option<FramingArg>) -> CResult<Framing> {
         match f {
             Some(f) => f.to_core(),
             None => Ok(self.engine.get_settings().default_framing),
         }
     }
+}
+
+/// The session's own spelling of `peer` (monitor side names match case-insensitively
+/// when sending, but frames carry the configured name).
+fn canonical_peer(info: &SessionInfo, peer: Option<String>) -> Option<String> {
+    let p = peer?.trim().to_string();
+    if p.is_empty() {
+        return None;
+    }
+    Some(
+        info.peers
+            .iter()
+            .find(|q| q.eq_ignore_ascii_case(&p))
+            .cloned()
+            .unwrap_or(p),
+    )
 }
 
 fn target_of(peer: &Option<String>) -> Target {
@@ -510,9 +583,11 @@ impl PortLabMcp {
             let list: Vec<Value> = ports
                 .iter()
                 .map(|p| {
-                    let used = sessions.iter().find_map(|s| match &s.config.transport {
-                        TransportConfig::Serial(c) if ports_eq(&c.port, &p.name) => Some(s.id),
-                        _ => None,
+                    let used = sessions.iter().find_map(|s| {
+                        portlab_core::transport::ports_used(&s.config.transport)
+                            .iter()
+                            .any(|u| ports_eq(u, &p.name))
+                            .then_some(s.id)
                     });
                     port_json(p, used)
                 })
@@ -740,6 +815,96 @@ impl PortLabMcp {
     }
 
     #[tool(
+        description = "Monitor: put PortLab between a program and a serial device to read their protocol. Opens device_port and creates a virtual port; the program must open the returned virtualPort instead of the real port. Traffic is forwarded unchanged both ways and logged as rx frames with peer \"App\" (sent by the program) or \"Device\". send/send_and_wait with peer \"App\" or \"Device\" inject data into one side."
+    )]
+    async fn open_serial_proxy(
+        &self,
+        Parameters(p): Parameters<OpenSerialProxyArgs>,
+    ) -> CallToolResult {
+        let res = async {
+            let device = self
+                .monitor_serial(
+                    &p.device_port,
+                    p.baud,
+                    p.data_bits,
+                    p.parity,
+                    p.stop_bits,
+                    p.flow,
+                )
+                .await?;
+            let framing = self.framing_or_default(&p.framing)?;
+            let mut out = self
+                .open(SessionConfig {
+                    name: p.name,
+                    transport: TransportConfig::SerialProxy(SerialProxyConfig {
+                        device,
+                        virtual_port: p.virtual_port.filter(|v| !v.trim().is_empty()),
+                        app_name: p.app_name.unwrap_or_else(|| "App".into()),
+                        device_name: p.device_name.unwrap_or_else(|| "Device".into()),
+                        mirror: p.mirror.unwrap_or(true),
+                    }),
+                    framing,
+                })
+                .await?;
+            let id = out.session;
+            let vp = id
+                .and_then(|id| self.engine.sessions.info(id))
+                .and_then(|i| match i.config.transport {
+                    TransportConfig::SerialProxy(c) => c.virtual_port,
+                    _ => None,
+                });
+            if let Some(vp) = vp {
+                out.summary = format!(
+                    "{} — the program must open {vp} instead of {}",
+                    out.summary,
+                    p.device_port.trim()
+                );
+                if let Value::Object(m) = &mut out.data {
+                    m.insert("virtualPort".into(), json!(vp));
+                }
+            }
+            Ok(out)
+        }
+        .await;
+        self.finish("open_serial_proxy", None, res)
+    }
+
+    #[tool(
+        description = "Monitor: passively capture both directions of a serial link with two receive-only adapters (a_port hears side A's TX line, b_port side B's). Frames are rx with peer = side name (\"A\"/\"B\" by default). Read-only: send is rejected."
+    )]
+    async fn open_serial_tap(
+        &self,
+        Parameters(p): Parameters<OpenSerialTapArgs>,
+    ) -> CallToolResult {
+        let res = async {
+            let a = self
+                .monitor_serial(&p.a_port, p.baud, p.data_bits, p.parity, p.stop_bits, None)
+                .await?;
+            let b = SerialConfig {
+                port: p.b_port.trim().to_string(),
+                ..a.clone()
+            };
+            if b.port.is_empty() {
+                return Err(Error::invalid_input("b_port is required (see list_ports)"));
+            }
+            let framing = self.framing_or_default(&p.framing)?;
+            self.open(SessionConfig {
+                name: p.name,
+                transport: TransportConfig::SerialTap(SerialTapConfig {
+                    a,
+                    b,
+                    a_name: p.a_name.unwrap_or_else(|| "A".into()),
+                    b_name: p.b_name.unwrap_or_else(|| "B".into()),
+                }),
+                framing,
+            })
+            .await
+        }
+        .await;
+        self.finish("open_serial_tap", None, res)
+    }
+
+    #[tool(
         description = "List open sessions (also those the user opened in the app) with state, target, peers and byte counters.",
         annotations(read_only_hint = true)
     )]
@@ -865,7 +1030,8 @@ impl PortLabMcp {
     async fn send_and_wait(&self, Parameters(p): Parameters<SendAndWaitArgs>) -> CallToolResult {
         let session = p.session;
         let res = async {
-            self.session_info(session)?;
+            let info = self.session_info(session)?;
+            let listen_peer = canonical_peer(&info, p.peer.clone());
             let matcher = match p.expect.as_deref().filter(|e| !e.is_empty()) {
                 Some(e) => Some(Matcher::new(e, p.kind.unwrap_or_default().into(), false)?),
                 None => None,
@@ -886,7 +1052,7 @@ impl PortLabMcp {
                 Listen {
                     session,
                     dir: Direction::Rx,
-                    peer: p.peer.clone().filter(|s| !s.trim().is_empty()),
+                    peer: listen_peer,
                     matcher,
                     timeout,
                     idle: Some(idle),
@@ -1867,6 +2033,8 @@ mod tests {
             "send_and_wait",
             "read",
             "close_session",
+            "open_serial_proxy",
+            "open_serial_tap",
         ] {
             assert!(INSTRUCTIONS.contains(t), "{t}");
         }

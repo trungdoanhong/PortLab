@@ -58,7 +58,7 @@ async fn auto_mode_proxies_to_running_app() {
         .as_deref()
         .unwrap()
         .contains("send_and_wait"));
-    assert_eq!(client.list_all_tools().await.unwrap().len(), 39);
+    assert_eq!(client.list_all_tools().await.unwrap().len(), 41);
 
     // Calls reach the app's engine (the visible app), not a private one.
     let st = call(&client, "get_status", json!(null)).await;

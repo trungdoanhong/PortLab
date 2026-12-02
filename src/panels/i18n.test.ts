@@ -3,6 +3,7 @@
 // and both dictionaries have the same keys.
 import { describe, expect, it } from "vitest";
 import { panels } from "../i18n/panels";
+import { monitor } from "../i18n/monitor";
 
 // Source text of every ui-panels module (Vite glob, so no Node APIs are needed).
 const SOURCES = import.meta.glob(
@@ -14,7 +15,7 @@ const DYNAMIC: Record<string, string[]> = {
   "auto.pattern.hint.": ["text", "regex", "hex"],
   "chart.hint.": ["auto", "kv", "regex"],
   "pstate.": ["connecting", "connected", "reconnecting", "closed", "error"],
-  "workspace.transport.": ["serial", "tcpClient", "tcpServer", "udp"],
+  "workspace.transport.": ["serial", "tcpClient", "tcpServer", "udp", "serialProxy", "serialTap"],
 };
 /** Keys owned by ui-core (core.ts) that we deliberately reuse. */
 const EXTERNAL = /^err\./;
@@ -35,6 +36,7 @@ describe("panels i18n", () => {
     const missing: string[] = [];
     for (const k of usedKeys()) {
       if (EXTERNAL.test(k)) continue;
+      if (k in monitor.en && k in monitor.vi) continue; // monitor texts (src/i18n/monitor.ts)
       if (!(k in panels.vi)) missing.push(`vi:${k}`);
       if (!(k in panels.en)) missing.push(`en:${k}`);
     }

@@ -52,6 +52,34 @@ fn keep_on_macos(name: &str, all: &HashSet<String>) -> bool {
 }
 
 fn to_port_info(p: serialport::SerialPortInfo) -> PortInfo {
+    let mut info = to_port_info_raw(p);
+    if is_com0com(&info) {
+        info.kind = PortKind::Virtual;
+        info.chip = Some("com0com".into());
+        info.friendly_name = format!("com0com virtual port ({})", info.name);
+    }
+    info
+}
+
+/// com0com null-modem pairs (Windows): default names CNCA<n>/CNCB<n>, or a product
+/// string naming the driver ("com0com - serial port emulator").
+fn is_com0com(p: &PortInfo) -> bool {
+    let base = p.name.rsplit(['/', '\\']).next().unwrap_or(&p.name);
+    let upper = base.to_ascii_uppercase();
+    let numbered = |prefix: &str| {
+        upper
+            .strip_prefix(prefix)
+            .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    };
+    numbered("CNCA")
+        || numbered("CNCB")
+        || [&p.product, &p.manufacturer]
+            .into_iter()
+            .flatten()
+            .any(|s| s.to_ascii_lowercase().contains("com0com"))
+}
+
+fn to_port_info_raw(p: serialport::SerialPortInfo) -> PortInfo {
     let name = p.port_name;
     match p.port_type {
         serialport::SerialPortType::UsbPort(usb) => {
@@ -271,6 +299,32 @@ mod tests {
             .map(|p| p.name)
             .collect();
         assert_eq!(names, vec!["COM1", "COM2", "COM10"]);
+    }
+
+    #[test]
+    fn com0com_ports_are_virtual() {
+        let raw = vec![
+            plain("CNCB0", SerialPortType::Unknown),
+            plain("CNCA0", SerialPortType::PciPort),
+            plain("CNCAX", SerialPortType::Unknown),
+            usb(
+                "COM7",
+                0x1234,
+                0x5678,
+                Some("com0com - serial port emulator"),
+            ),
+        ];
+        let ports = build_port_list(raw, false);
+        let by = |n: &str| ports.iter().find(|p| p.name == n).unwrap().clone();
+        for n in ["CNCA0", "CNCB0"] {
+            let p = by(n);
+            assert_eq!(p.kind, PortKind::Virtual);
+            assert_eq!(p.chip.as_deref(), Some("com0com"));
+            assert_eq!(p.friendly_name, format!("com0com virtual port ({n})"));
+        }
+        assert_eq!(by("COM7").kind, PortKind::Virtual);
+        assert_eq!(by("COM7").friendly_name, "com0com virtual port (COM7)");
+        assert_ne!(by("CNCAX").chip.as_deref(), Some("com0com"));
     }
 
     #[test]

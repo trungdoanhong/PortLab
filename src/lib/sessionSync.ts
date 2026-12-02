@@ -14,6 +14,7 @@ export function eventSessionId(e: CoreEvent): SessionId | null {
     case "signals":
     case "stats":
     case "ruleFired":
+    case "notice":
       return e.session;
     case "error":
       return e.session ?? null;

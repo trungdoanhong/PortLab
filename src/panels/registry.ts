@@ -120,7 +120,8 @@ const BUILTIN: PanelDef[] = [
     component: SignalsPanel,
     keywords: ["signals", "dtr", "rts", "cts", "break", "peer", "client", "tin hieu"],
     initialWidth: 280,
-    available: (info) => info.config.transport.type !== "tcpClient",
+    // Monitors have no modem lines of their own to drive (tap: receive-only; proxy: mirrored).
+    available: (info) => !["tcpClient", "serialProxy", "serialTap"].includes(info.config.transport.type),
   },
 ];
 

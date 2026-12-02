@@ -1,13 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  IconBluetooth,
-  IconCheck,
   IconChevronDown,
   IconChevronRight,
-  IconCpu,
   IconPlugConnectedX,
   IconRefresh,
-  IconUsb,
   IconWand,
   IconWorld,
 } from "@tabler/icons-react";
@@ -20,10 +16,11 @@ import { useT } from "../../i18n";
 import { describeError, errorMessage } from "../../lib/errors";
 import { serialShort } from "../../lib/format";
 import { validateBaud } from "../../lib/validate";
-import { Banner, Button, IconButton, Select, Spinner } from "../../components/common/controls";
-import { Menu } from "../../components/common/Popover";
+import { transportPorts } from "../../lib/monitor";
+import { Banner, Button, IconButton, Spinner } from "../../components/common/controls";
 import { FramingEditor } from "../../components/common/FramingEditor";
-import { COMMON_BAUDS, useStart, type Tri } from "./startStore";
+import { BaudInput, DeviceCards, LineOptionsGrid } from "./SerialFields";
+import { useStart, type Tri } from "./startStore";
 
 /** Below this the detected rate is only suggested, not applied. */
 export const MIN_CONFIDENCE = 0.5;
@@ -48,13 +45,18 @@ async function profileFor(port: PortInfo) {
   return prof;
 }
 
-function portInUse(name: string): number | null {
-  const { sessions } = useApp.getState();
+/** Port name → id of the live session holding it (serial or monitor). */
+export function portsInUse(sessions: ReturnType<typeof useApp.getState>["sessions"]): Map<string, number> {
+  const m = new Map<string, number>();
   for (const s of Object.values(sessions)) {
-    const tr = s.info.config.transport;
-    if (tr.type === "serial" && tr.port === name && s.info.state !== "closed" && s.info.state !== "error") return s.info.id;
+    if (s.info.state === "closed" || s.info.state === "error") continue;
+    for (const p of transportPorts(s.info.config.transport)) m.set(p, s.info.id);
   }
-  return null;
+  return m;
+}
+
+function portInUse(name: string): number | null {
+  return portsInUse(useApp.getState().sessions).get(name) ?? null;
 }
 
 export async function runDetect(port: string) {
@@ -118,12 +120,6 @@ async function selectPort(port: PortInfo, byUser: boolean) {
   }
 }
 
-function PortIcon({ kind }: { kind: PortInfo["kind"] }) {
-  if (kind === "bluetooth") return <IconBluetooth size={20} stroke={1.6} />;
-  if (kind === "pci") return <IconCpu size={20} stroke={1.6} />;
-  return <IconUsb size={20} stroke={1.6} />;
-}
-
 function manualPortInfo(path: string): PortInfo {
   return { name: path, kind: "virtual", friendlyName: path, chip: null };
 }
@@ -135,19 +131,10 @@ export function SerialPanel() {
   const sessions = useApp((s) => s.sessions);
   const settings = useApp((s) => s.settings);
   const st = useStart();
-  const baudMenuAnchor = useRef<HTMLButtonElement>(null);
   const manualRef = useRef<HTMLInputElement>(null);
-  const [baudMenu, setBaudMenu] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
-  const inUse = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const s of Object.values(sessions)) {
-      const tr = s.info.config.transport;
-      if (tr.type === "serial" && s.info.state !== "closed" && s.info.state !== "error") m.set(tr.port, s.info.id);
-    }
-    return m;
-  }, [sessions]);
+  const inUse = useMemo(() => portsInUse(sessions), [sessions]);
 
   // Fetch saved profiles for every listed port (for the "last used" hint).
   useEffect(() => {
@@ -279,63 +266,17 @@ export function SerialPanel() {
               {refreshing ? <Spinner size={12} /> : <IconRefresh size={14} />}
             </IconButton>
           </div>
-          <div className="start-devices" role="radiogroup" aria-label={t("start.devices")}>
-            {sorted.map((p) => {
-              const on = !st.manual && p.name === st.selected;
-              const pp = st.profiles[p.name];
-              const isNew = newPorts.includes(p.name);
-              const busy = inUse.has(p.name);
-              return (
-                <button
-                  key={p.name}
-                  type="button"
-                  role="radio"
-                  aria-checked={on}
-                  className={`dev-card${on ? " is-selected" : ""}`}
-                  // Clicking the auto-selected card still makes it the user's choice,
-                  // so a device plugged in afterwards does not take the selection.
-                  onClick={() => (on ? st.set({ userPicked: true }) : void selectPort(p, true))}
-                  onDoubleClick={() => void doConnect()}
-                  onKeyDown={(e) => {
-                    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-                    e.preventDefault();
-                    const i = sorted.indexOf(p);
-                    const n = sorted[(i + (e.key === "ArrowDown" ? 1 : sorted.length - 1)) % sorted.length];
-                    void selectPort(n, true);
-                    const sib = e.currentTarget.parentElement?.children[sorted.indexOf(n)] as HTMLElement | undefined;
-                    sib?.focus();
-                  }}
-                  tabIndex={on || ((!st.selected || st.manual) && p === sorted[0]) ? 0 : -1}
-                >
-                  <span className="dev-icon" aria-hidden>
-                    <PortIcon kind={p.kind} />
-                  </span>
-                  <span className="dev-main">
-                    <span className="dev-name">
-                      <span className="dev-name-text">{p.friendlyName}</span>
-                      {isNew && <span className="badge badge-new">{t("start.justPlugged")}</span>}
-                      {busy && <span className="badge">{t("start.inUse")}</span>}
-                    </span>
-                    <span className="dev-sub">
-                      <span className="pl-mono dev-port">{p.name}</span>
-                      {p.chip && <span className="chip">{p.chip}</span>}
-                      {pp && (
-                        <span className="dev-last">
-                          {t("start.lastUsed", {
-                            baud: pp.serial.baud,
-                            fmt: serialShort(pp.serial.dataBits, pp.serial.parity, pp.serial.stopBits),
-                          })}
-                        </span>
-                      )}
-                    </span>
-                  </span>
-                  <span className={`dev-radio${on ? " is-on" : ""}`} aria-hidden>
-                    {on && <IconCheck size={12} stroke={3} />}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+          <DeviceCards
+            ports={sorted}
+            selected={st.manual ? null : st.selected}
+            label={t("start.devices")}
+            newPorts={newPorts}
+            inUse={inUse}
+            profiles={st.profiles}
+            onSelect={(p, byUser) => void selectPort(p, byUser)}
+            onReselect={() => st.set({ userPicked: true })}
+            onActivate={() => void doConnect()}
+          />
         </>
       )}
 
@@ -373,38 +314,12 @@ export function SerialPanel() {
             <label className="start-label" htmlFor="start-baud">
               {t("start.baud")}
             </label>
-            <div className="baud-field">
-              <input
-                id="start-baud"
-                className={`pl-input pl-mono${baudErr ? " is-invalid" : ""}`}
-                inputMode="numeric"
-                value={st.baud}
-                aria-invalid={!!baudErr}
-                aria-describedby="start-baud-status"
-                onChange={(e) => st.set({ baud: e.target.value.replace(/[^\d]/g, ""), baudSource: "manual" })}
-              />
-              <IconButton
-                ref={baudMenuAnchor}
-                label={t("start.baudPick")}
-                size="sm"
-                onClick={() => setBaudMenu((v) => !v)}
-                aria-haspopup="menu"
-                aria-expanded={baudMenu}
-              >
-                <IconChevronDown size={14} />
-              </IconButton>
-            </div>
-            <Menu
-              open={baudMenu}
-              onClose={() => setBaudMenu(false)}
-              anchor={baudMenuAnchor.current}
-              label={t("start.baudPick")}
-              items={COMMON_BAUDS.map((b) => ({
-                id: String(b),
-                label: <span className="pl-mono">{b}</span>,
-                checked: st.baud === String(b),
-                onSelect: () => st.set({ baud: String(b), baudSource: "manual" }),
-              }))}
+            <BaudInput
+              id="start-baud"
+              value={st.baud}
+              invalid={!!baudErr}
+              describedBy="start-baud-status"
+              onChange={(v) => st.set({ baud: v, baudSource: "manual" })}
             />
             <Button
               size="sm"
@@ -464,58 +379,13 @@ export function SerialPanel() {
               )}
             </button>
             {st.showAdvanced && (
-              <div className="start-adv-grid">
-                <label className="pl-form-label" htmlFor="adv-db">
-                  {t("serial.dataBits")}
-                </label>
-                <Select id="adv-db" value={st.dataBits} onChange={(e) => st.set({ dataBits: Number(e.target.value) })}>
-                  {[5, 6, 7, 8].map((n) => (
-                    <option key={n} value={n}>
-                      {n}
-                    </option>
-                  ))}
-                </Select>
-                <label className="pl-form-label" htmlFor="adv-par">
-                  {t("serial.parity")}
-                </label>
-                <Select id="adv-par" value={st.parity} onChange={(e) => st.set({ parity: e.target.value as typeof st.parity })}>
-                  <option value="none">{t("serial.parity.none")}</option>
-                  <option value="even">{t("serial.parity.even")}</option>
-                  <option value="odd">{t("serial.parity.odd")}</option>
-                </Select>
-                <label className="pl-form-label" htmlFor="adv-sb">
-                  {t("serial.stopBits")}
-                </label>
-                <Select id="adv-sb" value={st.stopBits} onChange={(e) => st.set({ stopBits: Number(e.target.value) })}>
-                  <option value={1}>1</option>
-                  <option value={2}>2</option>
-                </Select>
-                <label className="pl-form-label" htmlFor="adv-flow">
-                  {t("serial.flow")}
-                </label>
-                <Select id="adv-flow" value={st.flow} onChange={(e) => st.set({ flow: e.target.value as typeof st.flow })}>
-                  <option value="none">{t("serial.flow.none")}</option>
-                  <option value="hardware">{t("serial.flow.hardware")}</option>
-                  <option value="software">{t("serial.flow.software")}</option>
-                </Select>
-                <label className="pl-form-label" htmlFor="adv-dtr">
-                  DTR
-                </label>
-                <Select id="adv-dtr" value={st.dtr} onChange={(e) => st.set({ dtr: e.target.value as Tri })}>
-                  <option value="default">{t("serial.signal.default")}</option>
-                  <option value="on">{t("serial.signal.on")}</option>
-                  <option value="off">{t("serial.signal.off")}</option>
-                </Select>
-                <label className="pl-form-label" htmlFor="adv-rts">
-                  RTS
-                </label>
-                <Select id="adv-rts" value={st.rts} onChange={(e) => st.set({ rts: e.target.value as Tri })}>
-                  <option value="default">{t("serial.signal.default")}</option>
-                  <option value="on">{t("serial.signal.on")}</option>
-                  <option value="off">{t("serial.signal.off")}</option>
-                </Select>
+              <LineOptionsGrid
+                idPrefix="adv"
+                value={{ dataBits: st.dataBits, parity: st.parity, stopBits: st.stopBits, flow: st.flow, dtr: st.dtr, rts: st.rts }}
+                onChange={(p) => st.set(p)}
+              >
                 <FramingEditor value={framing} onChange={(f) => st.set({ framing: f })} />
-              </div>
+              </LineOptionsGrid>
             )}
           </div>
 

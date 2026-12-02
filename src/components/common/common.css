@@ -253,7 +253,8 @@
 .pl-toaster {
   position: fixed;
   right: var(--gap-lg);
-  bottom: var(--gap-lg);
+  /* above the send bar + panel footer, so toasts never cover the Send button */
+  bottom: 92px;
   z-index: 1100;
   display: flex;
   flex-direction: column;

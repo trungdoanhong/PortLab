@@ -56,7 +56,33 @@ export type TransportConfig =
   | ({ type: "serial" } & SerialConfig)
   | ({ type: "tcpClient" } & TcpClientConfig)
   | ({ type: "tcpServer" } & TcpServerConfig)
-  | ({ type: "udp" } & UdpConfig);
+  | ({ type: "udp" } & UdpConfig)
+  | ({ type: "serialProxy" } & SerialProxyConfig)
+  | ({ type: "serialTap" } & SerialTapConfig);
+
+/**
+ * Monitor (man-in-the-middle): program ⇄ virtual port ⇄ PortLab ⇄ real port ⇄ device.
+ * Frames are RX with `peer` = name of the sending side; injected bytes are TX with
+ * `peer` = target side. `SessionInfo.peers` = [appName, deviceName].
+ */
+export interface SerialProxyConfig {
+  device: SerialConfig;
+  /** macOS/Linux: symlink path PortLab creates (default /tmp/portlab-<port>); after open,
+   *  holds the actual path. Windows: com0com partner port PortLab opens (required). */
+  virtualPort?: string | null;
+  appName?: string;
+  deviceName?: string;
+  /** Follow the program's baud/format (macOS/Linux) and DTR/RTS (com0com). Default true. */
+  mirror?: boolean;
+}
+
+/** Monitor (passive hardware tap): adapter a hears A→B, adapter b hears B→A. Read-only. */
+export interface SerialTapConfig {
+  a: SerialConfig;
+  b: SerialConfig;
+  aName?: string;
+  bName?: string;
+}
 
 export type TransportType = TransportConfig["type"];
 
@@ -413,6 +439,7 @@ export type CoreEvent =
   | { kind: "ruleFired"; ruleId: string; session: SessionId }
   | { kind: "scriptLog"; runId: RunId; level: LogLevel; message: string }
   | { kind: "scriptDone"; result: ScriptResult }
+  | { kind: "notice"; session: SessionId; message: string }
   | { kind: "bridgeStopped"; id: JobId; reason: string };
 
 export interface AppInfo {

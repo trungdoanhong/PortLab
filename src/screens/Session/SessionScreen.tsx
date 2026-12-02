@@ -23,6 +23,7 @@ import { Banner, Button, IconButton, Segmented, shortcut } from "../../component
 import { Menu, Popover } from "../../components/common/Popover";
 import { PanelHost } from "../../panels/PanelHost";
 import { SessionSettings } from "./SessionSettings";
+import { MonitorChips } from "./MonitorChips";
 import "./Session.css";
 
 type Translate = ReturnType<typeof useT>;
@@ -37,6 +38,10 @@ function transportMeta(tr: TransportConfig, t: Translate): string {
       return `${t("net.server")} ${tr.bind}:${tr.port}`;
     case "udp":
       return `UDP :${tr.localPort}${tr.remoteHost ? ` → ${tr.remoteHost}:${tr.remotePort}` : ""}`;
+    case "serialProxy":
+      return `${tr.device.port} · ${tr.device.baud} ${serialShort(tr.device.dataBits, tr.device.parity, tr.device.stopBits)}`;
+    case "serialTap":
+      return `${tr.a.port} + ${tr.b.port} · ${tr.a.baud} ${serialShort(tr.a.dataBits, tr.a.parity, tr.a.stopBits)}`;
   }
 }
 
@@ -87,6 +92,7 @@ function Header({ s }: { s: SessionUi }) {
             {t("header.recording")}
           </span>
         )}
+        <MonitorChips s={s} />
         {tr.type === "tcpServer" && (
           <button ref={peersRef} type="button" className="sess-peers-chip" onClick={() => setPop(pop === "peers" ? null : "peers")}>
             <IconUsers size={13} aria-hidden />

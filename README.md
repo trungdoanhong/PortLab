@@ -45,6 +45,7 @@ When you need more, every advanced tool is one **Ctrl/Cmd+K** away.
 - Pattern-based auto-responses (e.g. receive `PING` → reply `PONG`)
 - JavaScript test scripts
 - Serial ↔ TCP/UDP bridges
+- Monitor a serial link: sit between a program and a device (virtual port; com0com on Windows) or tap both lines with two adapters — see who sends what ([docs/monitor.md](docs/monitor.md))
 - Modem signals DTR/RTS/CTS/DSR/CD/RI
 
 **Make it yours**

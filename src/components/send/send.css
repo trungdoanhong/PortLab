@@ -86,3 +86,16 @@
 
 .send-repeat-pop { display: flex; flex-direction: column; gap: 6px; padding: var(--gap-sm); }
 .send-repeat-hint { margin: 0; max-width: 260px; color: var(--text-3); font-size: var(--font-size-xs); }
+
+/* monitor sessions */
+.send-side.side-0 select { color: var(--teal); font-weight: 600; }
+.send-side.side-1 select { color: var(--purple); font-weight: 600; }
+.send-readonly {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--gap-sm);
+  padding: var(--gap-sm) var(--gap-md);
+  color: var(--text-2);
+  font-size: var(--font-size-sm);
+}
+.send-readonly b { color: var(--text); font-weight: 600; }

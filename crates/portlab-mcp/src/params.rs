@@ -401,6 +401,73 @@ pub struct OpenSerialArgs {
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
+pub struct OpenSerialProxyArgs {
+    /// The real serial port the device is on, e.g. "/dev/cu.usbserial-0001" or "COM3".
+    pub device_port: String,
+    /// Baud rate of the device (default: the device's saved profile, else 115200).
+    #[serde(default)]
+    pub baud: Option<u32>,
+    /// 5..8 (default 8).
+    #[serde(default)]
+    pub data_bits: Option<u8>,
+    #[serde(default)]
+    pub parity: Option<ParityArg>,
+    /// 1 or 2 (default 1).
+    #[serde(default)]
+    pub stop_bits: Option<u8>,
+    #[serde(default)]
+    pub flow: Option<FlowArg>,
+    /// macOS/Linux: path of the virtual port PortLab creates for the program
+    /// (default /tmp/portlab-<device>). Windows: PortLab's end of a com0com pair, e.g.
+    /// "CNCB0" (required; the program opens the other end, e.g. "CNCA0").
+    #[serde(default)]
+    pub virtual_port: Option<String>,
+    /// Name of the program side in frames (`peer`), default "App".
+    #[serde(default)]
+    pub app_name: Option<String>,
+    /// Name of the device side in frames (`peer`), default "Device".
+    #[serde(default)]
+    pub device_name: Option<String>,
+    /// Apply line settings the program sets (baud, parity…) to the device (default true).
+    #[serde(default)]
+    pub mirror: Option<bool>,
+    /// Display framing per side (forwarding is never delayed by it).
+    #[serde(default)]
+    pub framing: Option<FramingArg>,
+    #[serde(default)]
+    pub name: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct OpenSerialTapArgs {
+    /// Adapter listening to what side A transmits.
+    pub a_port: String,
+    /// Adapter listening to what side B transmits.
+    pub b_port: String,
+    /// Baud rate of the link (default 115200).
+    #[serde(default)]
+    pub baud: Option<u32>,
+    /// 5..8 (default 8).
+    #[serde(default)]
+    pub data_bits: Option<u8>,
+    #[serde(default)]
+    pub parity: Option<ParityArg>,
+    /// 1 or 2 (default 1).
+    #[serde(default)]
+    pub stop_bits: Option<u8>,
+    /// Name of side A in frames (`peer`), default "A".
+    #[serde(default)]
+    pub a_name: Option<String>,
+    /// Name of side B in frames (`peer`), default "B".
+    #[serde(default)]
+    pub b_name: Option<String>,
+    #[serde(default)]
+    pub framing: Option<FramingArg>,
+    #[serde(default)]
+    pub name: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct OpenTcpClientArgs {
     /// Host name or IP address.
     pub host: String,
@@ -481,7 +548,9 @@ pub struct SendArgs {
     /// Line ending appended last (default none). Most text consoles want "crlf" or "lf".
     #[serde(default)]
     pub line_ending: Option<LineEndingArg>,
-    /// TCP server / UDP only: send to this peer "ip:port" instead of all / the default remote.
+    /// TCP server / UDP: send to this peer "ip:port" instead of all / the default remote.
+    /// Serial proxy: inject into this side ("App" = to the program, "Device" = to the
+    /// device; default the device).
     #[serde(default)]
     pub peer: Option<String>,
 }
@@ -499,7 +568,8 @@ pub struct SendAndWaitArgs {
     /// Line ending appended last (default none). Most text consoles want "crlf" or "lf".
     #[serde(default)]
     pub line_ending: Option<LineEndingArg>,
-    /// TCP server / UDP only: send to and listen for this peer "ip:port".
+    /// TCP server / UDP: send to and listen for this peer "ip:port". Serial proxy: inject
+    /// into this side ("App" or "Device") and wait for that side's reply.
     #[serde(default)]
     pub peer: Option<String>,
     /// Stop as soon as the received data matches this pattern (e.g. "OK" or "\\d+\\.\\d+").

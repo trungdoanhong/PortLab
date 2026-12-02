@@ -4,6 +4,8 @@ import { api, bytesToB64, type Decoded, type DecoderInfo } from "../../api";
 import { useT } from "../../i18n";
 import { frames, type FrameEntry } from "../../store/frames";
 import { useWorkspace } from "../../workspace/store";
+import { useApp } from "../../store/app";
+import { frameRoute, matchesSideFilter, monitorSides, type SideFilter } from "../../lib/monitor";
 import { Empty, Select, Switch } from "../ui/controls";
 import { errorText } from "../ui/errors";
 import { bytesToPreview, timeOfDay } from "../ui/format";
@@ -30,6 +32,15 @@ export function DecoderPanel({ sessionId }: PanelProps) {
   const [error, setError] = useState<string | null>(null);
   const [hover, setHover] = useState<number | null>(null);
   const reqId = useRef(0);
+  // Monitor sessions: every frame is RX from one of the two sides; label it and allow
+  // decoding one side only.
+  const sideKey = useApp((s) => (monitorSides(s.sessions[sessionId]?.info.config.transport) as string[]).join("\u0000"));
+  const sides = useMemo(() => (sideKey ? sideKey.split("\u0000") : null), [sideKey]);
+  const [side, setSide] = useState<SideFilter>("all");
+  const shownRx = useMemo(
+    () => (sides && side !== "all" ? rx.filter((f) => matchesSideFilter(f.dir, f.peer, side, sides)) : rx),
+    [rx, side, sides],
+  );
 
   useEffect(() => {
     let alive = true;
@@ -83,8 +94,8 @@ export function DecoderPanel({ sessionId }: PanelProps) {
   const lastAuto = useRef(0);
   const autoTimer = useRef<number | undefined>(undefined);
   useEffect(() => {
-    if (!auto || rx.length === 0) return;
-    const newest = rx[rx.length - 1].seq;
+    if (!auto || shownRx.length === 0) return;
+    const newest = shownRx[shownRx.length - 1].seq;
     const wait = Math.max(0, AUTO_MIN_MS - (Date.now() - lastAuto.current));
     window.clearTimeout(autoTimer.current);
     autoTimer.current = window.setTimeout(() => {
@@ -92,7 +103,7 @@ export function DecoderPanel({ sessionId }: PanelProps) {
       setSelSeq(newest);
     }, wait);
     return () => window.clearTimeout(autoTimer.current);
-  }, [auto, rx]);
+  }, [auto, shownRx]);
 
   const selected = useMemo(() => rx.find((f) => f.seq === selSeq) ?? null, [rx, selSeq]);
 
@@ -133,15 +144,27 @@ export function DecoderPanel({ sessionId }: PanelProps) {
           title={current?.description}
           disabled={!list}
         />
+        {sides && (
+          <Select<SideFilter>
+            value={side}
+            options={[
+              { value: "all", label: t("mon.decoder.bothSides") },
+              { value: "side0", label: t("mon.filter.from", { side: sides[0] }) },
+              { value: "side1", label: t("mon.filter.from", { side: sides[1] }) },
+            ]}
+            onChange={setSide}
+            title={t("mon.decoder.sideTitle")}
+          />
+        )}
         <Switch checked={auto} onChange={setAuto} label={t("decoder.auto")} title={t("decoder.autoHint")} />
         <span className="pp-toolbar-spacer" />
-        <span className="pp-muted pp-decoder-count">{t("decoder.frames", { n: rx.length })}</span>
+        <span className="pp-muted pp-decoder-count">{t("decoder.frames", { n: shownRx.length })}</span>
       </div>
       <div className="pp-decoder-frames pp-scroll-thin" role="listbox" aria-label={t("decoder.framesLabel")}>
-        {rx.length === 0 ? (
+        {shownRx.length === 0 ? (
           <div className="pp-decoder-wait">{t("decoder.waiting")}</div>
         ) : (
-          [...rx].reverse().map((f) => (
+          [...shownRx].reverse().map((f) => (
             <button
               key={f.seq}
               role="option"
@@ -155,6 +178,7 @@ export function DecoderPanel({ sessionId }: PanelProps) {
               <span className="pp-decoder-seq">#{f.seq}</span>
               <span className="pp-decoder-ts">{timeOfDay(f.ts)}</span>
               <span className="pp-decoder-len">{f.bytes.length}B</span>
+              {sides && <SideTag peer={f.peer} sides={sides} />}
               <span className="pp-decoder-prev">{bytesToPreview(f.bytes, 64)}</span>
             </button>
           ))
@@ -177,6 +201,7 @@ export function DecoderPanel({ sessionId }: PanelProps) {
                   <IconCircleX size={12} /> {t("decoder.invalid")}
                 </span>
               )}
+              {sides && <SideTag peer={selected.peer} sides={sides} long />}
               <span className="pp-decoder-summary-text">{result.summary}</span>
             </div>
             <HexBytes bytes={selected.bytes} result={result} hover={hover} />
@@ -214,6 +239,16 @@ export function DecoderPanel({ sessionId }: PanelProps) {
         )}
       </div>
     </div>
+  );
+}
+
+function SideTag({ peer, sides, long }: { peer?: string; sides: readonly string[]; long?: boolean }) {
+  const r = frameRoute("rx", peer, sides);
+  if (!r) return null;
+  return (
+    <span className={`pp-decoder-side${r.color ? ` peer-${r.color}` : ""}`}>
+      {long ? `${r.from} → ${r.to}` : r.from}
+    </span>
   );
 }
 

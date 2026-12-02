@@ -166,6 +166,71 @@ pub enum TransportConfig {
     TcpClient(TcpClientConfig),
     TcpServer(TcpServerConfig),
     Udp(UdpConfig),
+    /// Monitor: PortLab sits between a program and a real serial port.
+    SerialProxy(SerialProxyConfig),
+    /// Monitor: two receive-only adapters tapped onto the two lines of a serial link.
+    SerialTap(SerialTapConfig),
+}
+
+/// Man-in-the-middle serial monitor:
+///
+/// ```text
+/// program ──► virtual port ◄──► PortLab ◄──► real port (`device`) ──► device
+/// ```
+///
+/// Bytes are forwarded raw and immediately in both directions (framing only affects
+/// how frames are displayed). Every chunk is recorded as an RX `Frame` whose `peer` is
+/// the name of the side that SENT it (`app_name` or `device_name`). Bytes injected by
+/// the user are TX frames whose `peer` is the side they were sent to
+/// (`Target::Peer { addr: <side name> }`; `Target::All` = device side).
+/// `SessionInfo.peers` = `[app_name, device_name]`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SerialProxyConfig {
+    /// The real port and its settings.
+    pub device: SerialConfig,
+    /// macOS/Linux: path of the symlink PortLab creates to its own virtual port
+    /// (PTY); None = `/tmp/portlab-<basename of device.port>`. After opening, the
+    /// session config holds the actual path the program must open.
+    /// Windows: name of the com0com partner port PortLab opens (e.g. "CNCB0");
+    /// the program opens the other end of the pair. Required on Windows.
+    #[serde(default)]
+    pub virtual_port: Option<String>,
+    #[serde(default = "default_app_name")]
+    pub app_name: String,
+    #[serde(default = "default_device_name")]
+    pub device_name: String,
+    /// Follow line-setting changes the program makes on the virtual port (baud,
+    /// data bits, parity, stop bits — macOS/Linux) and its DTR/RTS (com0com,
+    /// seen as DSR/CTS on the partner port). Changes are reported as `Event::Notice`.
+    #[serde(default = "default_true")]
+    pub mirror: bool,
+}
+fn default_app_name() -> String {
+    "App".into()
+}
+fn default_device_name() -> String {
+    "Device".into()
+}
+
+/// Passive hardware tap: adapter `a` listens to the line A transmits on (A→B),
+/// adapter `b` to the line B transmits on (B→A). Read-only: `send` is rejected.
+/// Frames are RX with `peer` = the sending side's name. `SessionInfo.peers` = `[a_name, b_name]`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SerialTapConfig {
+    pub a: SerialConfig,
+    pub b: SerialConfig,
+    #[serde(default = "default_a_name")]
+    pub a_name: String,
+    #[serde(default = "default_b_name")]
+    pub b_name: String,
+}
+fn default_a_name() -> String {
+    "A".into()
+}
+fn default_b_name() -> String {
+    "B".into()
 }
 
 /// How incoming bytes are grouped into RX frames.
@@ -909,6 +974,11 @@ pub enum Event {
     #[serde(rename_all = "camelCase")]
     ScriptDone {
         result: ScriptResult,
+    },
+    #[serde(rename_all = "camelCase")]
+    Notice {
+        session: SessionId,
+        message: String,
     },
     #[serde(rename_all = "camelCase")]
     BridgeStopped {

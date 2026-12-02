@@ -24,6 +24,7 @@ Contents
 13. [Keyboard shortcuts](#13-keyboard-shortcuts)
 14. [Troubleshooting by error message](#14-troubleshooting-by-error-message)
 15. [Testing without hardware](#15-testing-without-hardware)
+16. [Monitoring a serial link](#16-monitoring-a-serial-link)
 
 ---
 
@@ -359,3 +360,21 @@ PortLab version, OS, USB chip and the application log:
 The PortLab source includes `vdev`, a tool that creates virtual devices — AT
 modem, Modbus slave, NMEA GPS, high-rate data stream… — on a virtual serial port
 (macOS/Linux) or over TCP/UDP. See [development.md](development.md#virtual-devices-vdev).
+
+## 16. Monitoring a serial link
+
+**Start → Monitor** (or Ctrl/Cmd+K → *New monitor…*) puts PortLab in the middle of a serial
+link so you can see what a program and a device say to each other.
+
+- **Between a program and a device**: the program opens a virtual port, PortLab forwards
+  everything to the real port. On macOS/Linux PortLab creates the port (`/tmp/portlab-…`,
+  shown in the header with a copy button); on Windows install
+  [com0com](https://sourceforge.net/projects/com0com/) once and pick its partner port. You
+  can inject bytes into either side (*Send to Device* / *Send to App*).
+- **Hardware tap (2 adapters)**: two USB-UART adapters listen on the two lines (RX + GND
+  only). Read-only, no effect on the link.
+
+Each frame is tagged with its route (`App → Device`, `Device → App`) in two colors, with
+delta timestamps; Find (Ctrl/Cmd+F) can filter by side, and the decoder panel labels the
+side of every frame. Setup steps, wiring diagrams, latency notes and troubleshooting:
+**[monitor.md](monitor.md)**.

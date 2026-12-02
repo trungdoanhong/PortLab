@@ -1,11 +1,12 @@
 // First screen: pick a device (or a network endpoint) and connect.
-import { IconFolderOpen, IconLayoutGrid, IconPlug, IconWorld } from "@tabler/icons-react";
+import { IconEye, IconFolderOpen, IconLayoutGrid, IconPlug, IconWorld } from "@tabler/icons-react";
 import { useT } from "../../i18n";
 import { runCommand } from "../../lib/palette";
 import { Segmented } from "../../components/common/controls";
 import { SerialPanel } from "./SerialPanel";
 import { NetworkPanel } from "./NetworkPanel";
-import { useStart } from "./startStore";
+import { MonitorPanel } from "./MonitorPanel";
+import { useStart, type StartTab } from "./startStore";
 import "./Start.css";
 
 export function StartScreen() {
@@ -20,10 +21,12 @@ export function StartScreen() {
           <h1 id="start-title" className="start-title">
             {t("start.title")}
           </h1>
-          <p className="start-sub">{tab === "serial" ? t("start.subtitle") : t("start.subtitleNet")}</p>
+          <p className="start-sub">
+            {tab === "serial" ? t("start.subtitle") : tab === "network" ? t("start.subtitleNet") : t("mon.subtitle")}
+          </p>
         </header>
 
-        <Segmented<"serial" | "network">
+        <Segmented<StartTab>
           label={t("start.connectionType")}
           className="start-tabs"
           value={tab}
@@ -47,10 +50,20 @@ export function StartScreen() {
                 </>
               ),
             },
+            {
+              value: "monitor",
+              label: (
+                <>
+                  <IconEye size={15} aria-hidden />
+                  {t("mon.tab")}
+                </>
+              ),
+              title: t("mon.tabTitle"),
+            },
           ]}
         />
 
-        {tab === "serial" ? <SerialPanel /> : <NetworkPanel />}
+        {tab === "serial" ? <SerialPanel /> : tab === "network" ? <NetworkPanel /> : <MonitorPanel />}
 
         <nav className="start-links" aria-label={t("start.more")}>
           <button type="button" className="start-link" onClick={() => runCommand("workspace.open")}>

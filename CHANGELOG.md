@@ -22,10 +22,19 @@ the GitHub release notes, so keep the heading format.
 
 ### Added
 
+- **Monitor**: a third tab on the start screen (Ctrl/Cmd+K → *New monitor…*) puts PortLab
+  in the middle of a serial link. *Between a program and a device*: the program opens a
+  virtual port (created by PortLab on macOS/Linux, a com0com pair on Windows, with
+  step-by-step setup help) and PortLab forwards to the real port, optionally following the
+  program's baud rate and signals; you can inject bytes into either side. *Hardware tap*:
+  two RX-only USB-UART adapters, read-only. Frames are tagged `App → Device` /
+  `Device → App` in two stable colors with delta timestamps; Find filters by side; the
+  header shows the virtual port path (copy button) and line-change notices; the decoder
+  panel labels and filters sides. Guide: [docs/monitor.md](docs/monitor.md).
 - **AI control (MCP)**: a built-in [Model Context Protocol](https://modelcontextprotocol.io)
   server lets AI assistants (Claude Desktop, Claude Code, Cursor, VS Code) operate PortLab:
   list ports, open serial/TCP/UDP sessions, `send_and_wait` for replies, read logs with
-  cursors, run scripts, decode frames and more (39 tools). Off by default; turn it on in
+  cursors, run scripts, decode frames and more (41 tools). Off by default; turn it on in
   Settings → AI control (MCP). Streamable HTTP on `127.0.0.1` with a bearer token, plus
   `portlab mcp` (stdio) which drives the running app or runs headless (`--headless`,
   `--connect`). An AI cannot change the MCP settings. Tool calls appear live in the app.

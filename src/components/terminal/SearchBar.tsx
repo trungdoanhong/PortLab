@@ -6,6 +6,7 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import type { MatchKind } from "../../api/types";
+import type { SideFilter } from "../../lib/monitor";
 import { useT } from "../../i18n";
 import { IconButton } from "../common/controls";
 
@@ -14,6 +15,8 @@ export interface SearchState {
   query: string;
   kind: MatchKind;
   dir: "all" | "tx" | "rx";
+  /** Monitor sessions: show only frames from one side (or injected ones). */
+  side?: SideFilter;
 }
 
 export function SearchBar({
@@ -27,6 +30,8 @@ export function SearchBar({
   current,
   invalid,
   showDir = true,
+  sides,
+  sideOptions,
 }: {
   inputRef: RefObject<HTMLInputElement | null>;
   state: SearchState;
@@ -39,11 +44,22 @@ export function SearchBar({
   invalid: boolean;
   /** Hide the TX/RX filter (Text view has no per-frame direction). */
   showDir?: boolean;
+  /** Monitor sessions: the two side names; replaces the TX/RX filter with a side filter. */
+  sides?: readonly string[];
+  sideOptions?: SideFilter[];
 }) {
   const t = useT();
   const toggleKind = (k: MatchKind) =>
     onChange({ kind: state.kind === k ? "text" : k });
   const dirs: SearchState["dir"][] = ["all", "tx", "rx"];
+  const sideLabel = (f: SideFilter) =>
+    f === "side0"
+      ? t("mon.filter.from", { side: sides?.[0] ?? "" })
+      : f === "side1"
+        ? t("mon.filter.from", { side: sides?.[1] ?? "" })
+        : f === "injected"
+          ? t("mon.filter.injected")
+          : t("mon.filter.all");
   return (
     <div className="log-search" role="search">
       <IconSearch size={14} className="log-search-icon" aria-hidden />
@@ -99,7 +115,24 @@ export function SearchBar({
       >
         <span className="pl-mono">0x</span>
       </IconButton>
-      {showDir && (
+      {sides && sideOptions && sideOptions.length > 1 && (
+        <button
+          type="button"
+          className={`log-search-dir log-search-side${(state.side ?? "all") !== "all" ? " is-active" : ""}`}
+          title={t("mon.filter.title")}
+          aria-label={`${t("mon.filter.title")}: ${sideLabel(state.side ?? "all")}`}
+          onClick={() => {
+            const cur = sideOptions.indexOf(state.side ?? "all");
+            onChange({ side: sideOptions[(cur + 1) % sideOptions.length] });
+          }}
+        >
+          {(state.side === "side0" || state.side === "side1") && (
+            <span className={`log-search-side-dot side-${state.side === "side0" ? 0 : 1}`} aria-hidden />
+          )}
+          {sideLabel(state.side ?? "all")}
+        </button>
+      )}
+      {showDir && !sides && (
         <button
           type="button"
           className="log-search-dir"

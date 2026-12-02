@@ -13,7 +13,7 @@ use crate::store::{FileLogger, LogRing};
 use crate::transport::{Transport, TransportEvent};
 use crate::types::{
     now_us, Direction, Event, Frame, Framing, SessionConfig, SessionId, SessionInfo, SessionState,
-    Target, Timestamp, MAX_FRAME_LEN,
+    Target, Timestamp, TransportConfig, MAX_FRAME_LEN,
 };
 use parking_lot::Mutex;
 use std::collections::HashMap;
@@ -414,6 +414,18 @@ fn handle_event(s: &Session, framers: &mut Framers, ev: TransportEvent) {
                 session: s.id,
                 signals,
             });
+        }
+        TransportEvent::Notice(message) => {
+            tracing::info!(session = s.id, %message, "session notice");
+            s.bus.emit(Event::Notice {
+                session: s.id,
+                message,
+            });
+        }
+        TransportEvent::DeviceSettings(device) => {
+            if let TransportConfig::SerialProxy(c) = &mut s.meta.lock().config.transport {
+                c.device = device;
+            }
         }
     }
 }

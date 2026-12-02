@@ -2,7 +2,9 @@
 
 use crate::params::EncodingArg;
 use portlab_core::pipeline::{escape_for_display, to_hex};
-use portlab_core::{Direction, Frame, PortInfo, SessionInfo, SessionState, TransportConfig};
+use portlab_core::{
+    Direction, Frame, PortInfo, SerialConfig, SessionInfo, SessionState, TransportConfig,
+};
 use serde_json::{json, Map, Value};
 
 /// Budget for the variable part (frames, logs) of one tool result.
@@ -99,30 +101,49 @@ pub fn frames_json(frames: &[Frame], enc: EncodingArg) -> (Vec<Value>, Option<u6
     (out, last, false)
 }
 
-/// "serial", "tcpClient", "tcpServer", "udp".
+/// "serial", "tcpClient", "tcpServer", "udp", "serialProxy", "serialTap".
 pub fn transport_kind(t: &TransportConfig) -> &'static str {
     match t {
         TransportConfig::Serial(_) => "serial",
         TransportConfig::TcpClient(_) => "tcpClient",
         TransportConfig::TcpServer(_) => "tcpServer",
         TransportConfig::Udp(_) => "udp",
+        TransportConfig::SerialProxy(_) => "serialProxy",
+        TransportConfig::SerialTap(_) => "serialTap",
     }
 }
 
-/// "COM3 @ 115200 8N1", "tcp 192.168.1.5:23", "tcp server 0.0.0.0:5000", "udp 0.0.0.0:9000 → 10.0.0.2:9000".
+/// "115200 8N1".
+fn line(c: &SerialConfig) -> String {
+    let parity = match c.parity {
+        portlab_core::Parity::None => 'N',
+        portlab_core::Parity::Odd => 'O',
+        portlab_core::Parity::Even => 'E',
+    };
+    format!("{} {}{}{}", c.baud, c.data_bits, parity, c.stop_bits)
+}
+
+/// "COM3 @ 115200 8N1", "tcp 192.168.1.5:23", "tcp server 0.0.0.0:5000", "udp 0.0.0.0:9000 → 10.0.0.2:9000",
+/// "proxy App=/tmp/portlab-x ⇄ Device=/dev/x @ 115200 8N1", "tap A=/dev/a B=/dev/b @ 9600 8N1".
 pub fn transport_target(t: &TransportConfig) -> String {
     match t {
-        TransportConfig::Serial(c) => {
-            let parity = match c.parity {
-                portlab_core::Parity::None => 'N',
-                portlab_core::Parity::Odd => 'O',
-                portlab_core::Parity::Even => 'E',
-            };
-            format!(
-                "{} @ {} {}{}{}",
-                c.port, c.baud, c.data_bits, parity, c.stop_bits
-            )
-        }
+        TransportConfig::Serial(c) => format!("{} @ {}", c.port, line(c)),
+        TransportConfig::SerialProxy(c) => format!(
+            "proxy {}={} ⇄ {}={} @ {}",
+            c.app_name,
+            c.virtual_port.as_deref().unwrap_or("?"),
+            c.device_name,
+            c.device.port,
+            line(&c.device)
+        ),
+        TransportConfig::SerialTap(c) => format!(
+            "tap {}={} {}={} @ {}",
+            c.a_name,
+            c.a.port,
+            c.b_name,
+            c.b.port,
+            line(&c.a)
+        ),
         TransportConfig::TcpClient(c) => format!("tcp {}:{}", c.host, c.port),
         TransportConfig::TcpServer(c) => format!("tcp server {}:{}", c.bind, c.port),
         TransportConfig::Udp(c) => match (&c.remote_host, c.remote_port) {

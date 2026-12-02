@@ -9,6 +9,13 @@
 //!
 //! Modem-line ioctls are unsupported on PTYs and some USB adapters; such failures
 //! only disable signal polling, they never affect the session.
+//!
+//! The monitor transports (serial proxy / tap) reuse this driver through
+//! [`SerialOptions`]: a peer label for the reported chunks, a `forward` hook that
+//! receives every chunk *before* it is reported (raw pass-through with no framing
+//! delay), and a choice of what to do with modem-line changes. [`SerialHandle`]
+//! gives other threads direct, synchronous access to the port (forwarded writes,
+//! live reconfiguration, DTR/RTS mirroring).
 
 use super::{EventTx, TransportEvent, WriteOk};
 use crate::error::{Error, Result};
@@ -49,6 +56,40 @@ enum Cmd {
     },
 }
 
+/// Receives every chunk read from the port, before it is reported to the session.
+pub(crate) type Forward = Arc<dyn Fn(&[u8]) + Send + Sync>;
+
+/// What the reader does with modem input line (CTS/DSR/CD/RI) changes.
+#[derive(Clone)]
+pub(crate) enum SignalSink {
+    /// Report them to the session as `TransportEvent::Signals`.
+    Events,
+    /// Do not poll the lines at all.
+    Off,
+    /// Hand every change (and the first reading) to a callback.
+    #[cfg_attr(unix, allow(dead_code))] // only the com0com proxy (Windows) uses it
+    Call(Arc<dyn Fn(ModemSignals) + Send + Sync>),
+}
+
+/// How a serial port is wired into a session.
+#[derive(Clone)]
+pub(crate) struct SerialOptions {
+    /// Label of the reported chunks (`Frame.peer`); None for a plain serial session.
+    pub peer: Option<String>,
+    pub forward: Option<Forward>,
+    pub signals: SignalSink,
+}
+
+impl Default for SerialOptions {
+    fn default() -> Self {
+        Self {
+            peer: None,
+            forward: None,
+            signals: SignalSink::Events,
+        }
+    }
+}
+
 /// State shared by the two threads.
 struct Shared {
     name: String,
@@ -57,6 +98,8 @@ struct Shared {
     port: Mutex<Option<Box<dyn SerialPort>>>,
     /// Last requested DTR/RTS levels, re-applied after a reconnect.
     lines: Mutex<(Option<bool>, Option<bool>)>,
+    /// Current line settings (changed by [`SerialHandle::reconfigure`]); used on reopen.
+    cfg: Mutex<SerialConfig>,
 }
 
 impl Shared {
@@ -73,6 +116,14 @@ pub(crate) struct SerialTransport {
 
 impl SerialTransport {
     pub async fn open(cfg: SerialConfig, events: EventTx) -> Result<Self> {
+        Self::open_with(cfg, events, SerialOptions::default()).await
+    }
+
+    pub async fn open_with(
+        cfg: SerialConfig,
+        events: EventTx,
+        opts: SerialOptions,
+    ) -> Result<Self> {
         let open_cfg = cfg.clone();
         let (reader, writer) = tokio::task::spawn_blocking(move || -> Result<_> {
             let reader = open_port(&open_cfg)?;
@@ -92,6 +143,7 @@ impl SerialTransport {
             stop: AtomicBool::new(false),
             port: Mutex::new(Some(writer)),
             lines: Mutex::new((cfg.dtr, cfg.rts)),
+            cfg: Mutex::new(cfg.clone()),
         });
         let (cmd_tx, cmd_rx) = mpsc::channel(CMD_CHANNEL);
         let (rx_done_tx, rx_done) = oneshot::channel();
@@ -106,7 +158,7 @@ impl SerialTransport {
         let reader_shared = shared.clone();
         let spawned = std::thread::Builder::new()
             .name(format!("portlab-serial-rx {}", cfg.port))
-            .spawn(move || reader_loop(cfg, reader_shared, reader, events, rx_done_tx));
+            .spawn(move || reader_loop(cfg, reader_shared, reader, events, opts, rx_done_tx));
         if let Err(e) = spawned {
             // Stop the writer thread we already started.
             shared.stop.store(true, Ordering::Release);
@@ -120,6 +172,13 @@ impl SerialTransport {
             cmd_tx: Mutex::new(Some(cmd_tx)),
             done: Mutex::new(vec![rx_done, tx_done]),
         })
+    }
+
+    /// Direct, synchronous access to the port for other threads.
+    pub fn handle(&self) -> SerialHandle {
+        SerialHandle {
+            shared: self.shared.clone(),
+        }
     }
 
     fn sender(&self) -> Result<mpsc::Sender<Cmd>> {
@@ -179,10 +238,79 @@ impl Drop for SerialTransport {
     }
 }
 
+/// Cloneable, synchronous access to an open port (blocking calls: use from OS
+/// threads or `spawn_blocking`, never directly on an async task).
+#[derive(Clone)]
+pub(crate) struct SerialHandle {
+    shared: Arc<Shared>,
+}
+
+impl SerialHandle {
+    pub fn port_name(&self) -> &str {
+        &self.shared.name
+    }
+
+    /// Current line settings (including changes made by [`Self::reconfigure`]).
+    pub fn config(&self) -> SerialConfig {
+        self.shared.cfg.lock().clone()
+    }
+
+    /// Writes everything (one locked write sequence, never interleaved with other
+    /// writers). Fails with `Disconnected` while the device is unplugged.
+    pub fn write_all(&self, data: &[u8]) -> Result<usize> {
+        if self.shared.stopped() {
+            return Err(Error::new(ErrorCode::Disconnected, "serial port is closed"));
+        }
+        with_port(&self.shared, |p| write_all(p, data, &self.shared))
+    }
+
+    /// Applies new line settings (baud, data bits, parity, stop bits, flow) to the
+    /// open port; they are also used when the device is reopened after an unplug.
+    /// While the device is gone the settings are only stored.
+    pub fn reconfigure(&self, new: &SerialConfig) -> Result<()> {
+        {
+            let mut cfg = self.shared.cfg.lock();
+            cfg.baud = new.baud;
+            cfg.data_bits = new.data_bits;
+            cfg.parity = new.parity;
+            cfg.stop_bits = new.stop_bits;
+            cfg.flow = new.flow;
+        }
+        let mut guard = self.shared.port.lock();
+        match guard.as_mut() {
+            Some(p) => apply_settings(p.as_mut(), new),
+            None => Ok(()),
+        }
+    }
+
+    /// Sets DTR/RTS (re-applied after a reconnect).
+    #[cfg_attr(unix, allow(dead_code))] // only the com0com proxy (Windows) uses it
+    pub fn set_lines(&self, dtr: Option<bool>, rts: Option<bool>) -> Result<()> {
+        {
+            let mut lines = self.shared.lines.lock();
+            if dtr.is_some() {
+                lines.0 = dtr;
+            }
+            if rts.is_some() {
+                lines.1 = rts;
+            }
+        }
+        with_port(&self.shared, |p| {
+            if let Some(level) = dtr {
+                p.write_data_terminal_ready(level).map_err(lines_error)?;
+            }
+            if let Some(level) = rts {
+                p.write_request_to_send(level).map_err(lines_error)?;
+            }
+            Ok(())
+        })
+    }
+}
+
 // ───────────────────────────── opening ─────────────────────────────
 
-fn open_port(cfg: &SerialConfig) -> Result<Box<dyn SerialPort>> {
-    let data_bits = match cfg.data_bits {
+fn data_bits_of(cfg: &SerialConfig) -> Result<serialport::DataBits> {
+    Ok(match cfg.data_bits {
         5 => serialport::DataBits::Five,
         6 => serialport::DataBits::Six,
         7 => serialport::DataBits::Seven,
@@ -192,8 +320,11 @@ fn open_port(cfg: &SerialConfig) -> Result<Box<dyn SerialPort>> {
                 "data bits must be 5..8, got {n}"
             )))
         }
-    };
-    let stop_bits = match cfg.stop_bits {
+    })
+}
+
+fn stop_bits_of(cfg: &SerialConfig) -> Result<serialport::StopBits> {
+    Ok(match cfg.stop_bits {
         1 => serialport::StopBits::One,
         2 => serialport::StopBits::Two,
         n => {
@@ -201,17 +332,55 @@ fn open_port(cfg: &SerialConfig) -> Result<Box<dyn SerialPort>> {
                 "stop bits must be 1 or 2, got {n}"
             )))
         }
-    };
-    let parity = match cfg.parity {
+    })
+}
+
+fn parity_of(cfg: &SerialConfig) -> serialport::Parity {
+    match cfg.parity {
         Parity::None => serialport::Parity::None,
         Parity::Odd => serialport::Parity::Odd,
         Parity::Even => serialport::Parity::Even,
-    };
-    let flow = match cfg.flow {
+    }
+}
+
+fn flow_of(cfg: &SerialConfig) -> serialport::FlowControl {
+    match cfg.flow {
         FlowControl::None => serialport::FlowControl::None,
         FlowControl::Software => serialport::FlowControl::Software,
         FlowControl::Hardware => serialport::FlowControl::Hardware,
+    }
+}
+
+/// Changes the line settings of an open port.
+fn apply_settings(p: &mut dyn SerialPort, cfg: &SerialConfig) -> Result<()> {
+    let data_bits = data_bits_of(cfg)?;
+    let stop_bits = stop_bits_of(cfg)?;
+    let map = |e: serialport::Error| {
+        let mut err = Error::from(e);
+        err.message = format!("{}: cannot change line settings: {}", cfg.port, err.message);
+        err
     };
+    match p.set_baud_rate(cfg.baud) {
+        Ok(()) => {}
+        // PTYs reject the macOS custom-baud ioctl; the rate is meaningless there anyway.
+        #[cfg(any(target_os = "macos", target_os = "ios"))]
+        Err(e) if is_not_a_tty(&e) => {
+            tracing::debug!(port = %cfg.port, "port rejects baud ioctl (virtual/PTY port); baud not applied");
+        }
+        Err(e) => return Err(map(e)),
+    }
+    p.set_data_bits(data_bits).map_err(map)?;
+    p.set_parity(parity_of(cfg)).map_err(map)?;
+    p.set_stop_bits(stop_bits).map_err(map)?;
+    p.set_flow_control(flow_of(cfg)).map_err(map)?;
+    Ok(())
+}
+
+fn open_port(cfg: &SerialConfig) -> Result<Box<dyn SerialPort>> {
+    let data_bits = data_bits_of(cfg)?;
+    let stop_bits = stop_bits_of(cfg)?;
+    let parity = parity_of(cfg);
+    let flow = flow_of(cfg);
     let builder = serialport::new(cfg.port.as_str(), cfg.baud)
         .data_bits(data_bits)
         .stop_bits(stop_bits)
@@ -470,11 +639,15 @@ fn reader_loop(
     shared: Arc<Shared>,
     reader: Box<dyn SerialPort>,
     events: EventTx,
+    opts: SerialOptions,
     _done: oneshot::Sender<()>,
 ) {
     let mut port = Some(reader);
     let mut buf = vec![0u8; READ_BUF];
     let mut signals = SignalPoller::new();
+    if matches!(opts.signals, SignalSink::Off) {
+        signals.supported = false;
+    }
 
     while !shared.stopped() {
         let Some(p) = port.as_mut() else {
@@ -483,11 +656,15 @@ fn reader_loop(
                 break;
             }
             let (dtr, rts) = *shared.lines.lock();
-            match reopen(&cfg, dtr, rts) {
+            let current = shared.cfg.lock().clone();
+            match reopen(&current, dtr, rts) {
                 Ok((r, w)) => {
                     *shared.port.lock() = Some(w);
                     port = Some(r);
                     signals.reset();
+                    if matches!(opts.signals, SignalSink::Off) {
+                        signals.supported = false;
+                    }
                     tracing::info!(port = %cfg.port, "serial device is back; reconnected");
                     let ok = events
                         .blocking_send(TransportEvent::State {
@@ -516,8 +693,12 @@ fn reader_loop(
             Ok(n) => {
                 let ts = crate::types::now_us();
                 let len = n + drain_buffered(p.as_mut(), &mut buf[n..]);
+                if let Some(forward) = &opts.forward {
+                    // Pass-through first: framing only affects how chunks are displayed.
+                    forward(&buf[..len]);
+                }
                 let ev = TransportEvent::Data {
-                    peer: None,
+                    peer: opts.peer.clone(),
                     data: buf[..len].to_vec(),
                     ts,
                     boundary: false,
@@ -562,8 +743,14 @@ fn reader_loop(
         }
 
         if let Some(s) = signals.poll(p.as_mut(), &cfg.port) {
-            if events.blocking_send(TransportEvent::Signals(s)).is_err() {
-                break;
+            match &opts.signals {
+                SignalSink::Events => {
+                    if events.blocking_send(TransportEvent::Signals(s)).is_err() {
+                        break;
+                    }
+                }
+                SignalSink::Call(f) => f(s),
+                SignalSink::Off => {}
             }
         }
     }
