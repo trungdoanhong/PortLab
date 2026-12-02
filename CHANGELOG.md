@@ -9,6 +9,13 @@ the GitHub release notes, so keep the heading format.
 
 ## [Unreleased]
 
+### Fixed
+
+- Macros, highlight rules, auto-responses, decoders and the panel layout are no longer lost when
+  PortLab restarts (including the restart after an automatic update): the current workspace is
+  saved automatically to the data folder about a second after every change and restored on
+  start. A named `.portlab.json` file is remembered too and shown as unsaved when it differs.
+
 ## [1.2.1] - 2026-12-02
 
 ### Fixed

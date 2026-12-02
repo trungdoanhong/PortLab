@@ -180,6 +180,19 @@ const NATIVE_BAUD: Record<string, number> = {
 };
 let ports = [...PORTS];
 
+// ── workspace files written by the app (persisted per browser) ──
+const MOCK_FILES_KEY = "portlab.mock.files";
+function mockFiles(): Record<string, T.Workspace> {
+  try {
+    return JSON.parse(localStorage.getItem(MOCK_FILES_KEY) ?? "{}") as Record<
+      string,
+      T.Workspace
+    >;
+  } catch {
+    return {};
+  }
+}
+
 // ── device names (persisted per browser) ──
 const ALIAS_KEY = "portlab.mock.aliases";
 type MockAlias = { name: string; note: string | null };
@@ -827,7 +840,12 @@ function stopSession(s: MockSession) {
 
 // ── port sharing (serial share / virtual share) ──
 
-const fmtLine = (l: { baud: number; dataBits?: number; parity?: T.Parity; stopBits?: number }) =>
+const fmtLine = (l: {
+  baud: number;
+  dataBits?: number;
+  parity?: T.Parity;
+  stopBits?: number;
+}) =>
   `${l.baud} ${l.dataBits ?? 8}${(l.parity ?? "none") === "none" ? "N" : l.parity === "odd" ? "O" : "E"}${l.stopBits ?? 1}`;
 
 function shareConnect(s: MockSession, peer: string) {
@@ -837,17 +855,31 @@ function shareConnect(s: MockSession, peer: string) {
 }
 
 /** Answer of the shared device to bytes from the network (or injected towards it). */
-function shareDeviceReply(s: MockSession, devicePort: string, bytes: Uint8Array) {
+function shareDeviceReply(
+  s: MockSession,
+  devicePort: string,
+  bytes: Uint8Array,
+) {
   const local = s.info.peers[0];
   if (isModbusLike(bytes)) {
-    const reply = modbusReply(bytes, () => [2290 + Math.round(Math.random() * 30), 517 + Math.round(Math.random() * 40)]);
-    if (reply) later(s, 14 + Math.random() * 18, () => deviceOut(s, reply, local));
+    const reply = modbusReply(bytes, () => [
+      2290 + Math.round(Math.random() * 30),
+      517 + Math.round(Math.random() * 40),
+    ]);
+    if (reply)
+      later(s, 14 + Math.random() * 18, () => deviceOut(s, reply, local));
     return;
   }
   if (!isText(bytes)) return;
   for (const line of new TextDecoder().decode(bytes).split(/\r\n|\r|\n/)) {
-    const reply = line.trim().toUpperCase() === "AT+CSQ" ? "+CSQ: 23,99\r\n\r\nOK\r\n" : atReply(line);
-    if (reply !== null) later(s, 18 + Math.random() * 30, () => deviceOut(s, textBytes(reply), local));
+    const reply =
+      line.trim().toUpperCase() === "AT+CSQ"
+        ? "+CSQ: 23,99\r\n\r\nOK\r\n"
+        : atReply(line);
+    if (reply !== null)
+      later(s, 18 + Math.random() * 30, () =>
+        deviceOut(s, textBytes(reply), local),
+      );
   }
   void devicePort;
 }
@@ -875,7 +907,9 @@ function startShare(s: MockSession) {
         ? n % 4 === 3
           ? withCrc([0x01, 0x06, 0x00, 0x10, 0x00, 0x64])
           : withCrc([0x01, 0x03, 0x00, 0x00, 0x00, 0x02])
-        : textBytes(peer.endsWith("50112") || n % 3 === 2 ? "AT\r\n" : "AT+CSQ\r\n");
+        : textBytes(
+            peer.endsWith("50112") || n % 3 === 2 ? "AT\r\n" : "AT+CSQ\r\n",
+          );
     const talk = (peer: string, everyMs: number, firstMs: number) => {
       let n = 0;
       const ask = () => {
@@ -889,7 +923,9 @@ function startShare(s: MockSession) {
     };
     if (net.mode === "tcpServer") {
       const lan = (net.bind ?? BIND_ALL) === BIND_ALL;
-      const clients = lan ? ["192.168.1.20:51734", "192.168.1.31:50112"] : ["127.0.0.1:52011", "127.0.0.1:52014"];
+      const clients = lan
+        ? ["192.168.1.20:51734", "192.168.1.31:50112"]
+        : ["127.0.0.1:52011", "127.0.0.1:52014"];
       clients.slice(0, Math.max(1, net.maxClients ?? 8)).forEach((peer, i) =>
         later(s, 700 + i * 1200, () => {
           shareConnect(s, peer);
@@ -899,8 +935,18 @@ function startShare(s: MockSession) {
       if (cfg.rfc2217)
         later(s, 2600, () => {
           const who = clients[0].split(":")[0];
-          emit({ kind: "notice", session: s.info.id, message: `${who} set 9600 8E1` });
-          later(s, 2400, () => emit({ kind: "notice", session: s.info.id, message: `${who} set DTR on, RTS off` }));
+          emit({
+            kind: "notice",
+            session: s.info.id,
+            message: `${who} set 9600 8E1`,
+          });
+          later(s, 2400, () =>
+            emit({
+              kind: "notice",
+              session: s.info.id,
+              message: `${who} set DTR on, RTS off`,
+            }),
+          );
         });
     } else {
       const remote = `${net.host}:${net.port}`;
@@ -910,13 +956,23 @@ function startShare(s: MockSession) {
       });
       if (cfg.rfc2217)
         later(s, 1800, () =>
-          emit({ kind: "notice", session: s.info.id, message: `${net.host} set ${fmtLine(cfg.device)}` }),
+          emit({
+            kind: "notice",
+            session: s.info.id,
+            message: `${net.host} set ${fmtLine(cfg.device)}`,
+          }),
         );
     }
     // The device also talks on its own now and then (COM3: sensor lines).
     if (dev === "COM3")
       every(s, 4000, () =>
-        deviceOut(s, textBytes(`I (${Date.now() % 100000}) sensor: temp=${(24 + Math.random() * 3).toFixed(1)}\r\n`), local),
+        deviceOut(
+          s,
+          textBytes(
+            `I (${Date.now() % 100000}) sensor: temp=${(24 + Math.random() * 3).toFixed(1)}\r\n`,
+          ),
+          local,
+        ),
       );
     return;
   }
@@ -931,19 +987,37 @@ function startShare(s: MockSession) {
       const q = n++ % 8 === 0 ? "*IDN?\r\n" : "MEAS?\r\n";
       deviceOut(s, textBytes(q), local);
       const a = meterReply(q);
-      if (a) later(s, 20 + Math.random() * 30, () => deviceOut(s, textBytes(a), remote));
+      if (a)
+        later(s, 20 + Math.random() * 30, () =>
+          deviceOut(s, textBytes(a), remote),
+        );
     });
     if (cfg.rfc2217)
       later(s, 1300, () =>
-        emit({ kind: "notice", session: s.info.id, message: `${local} set ${fmtLine(line)} — sent to ${remote}` }),
+        emit({
+          kind: "notice",
+          session: s.info.id,
+          message: `${local} set ${fmtLine(line)} — sent to ${remote}`,
+        }),
       );
   } else {
-    const client = (net.bind ?? BIND_ALL) === BIND_ALL ? "192.168.1.77:50321" : "127.0.0.1:50321";
+    const client =
+      (net.bind ?? BIND_ALL) === BIND_ALL
+        ? "192.168.1.77:50321"
+        : "127.0.0.1:50321";
     later(s, 1200, () => shareConnect(s, client));
     every(s, 2500, () => {
       if (!s.info.peers.includes(client)) return;
-      deviceOut(s, textBytes(`T=${(24 + Math.random() * 2).toFixed(1)}C H=${40 + Math.round(Math.random() * 5)}%\r\n`), client);
-      later(s, 15 + Math.random() * 20, () => deviceOut(s, textBytes("ACK\r\n"), local));
+      deviceOut(
+        s,
+        textBytes(
+          `T=${(24 + Math.random() * 2).toFixed(1)}C H=${40 + Math.round(Math.random() * 5)}%\r\n`,
+        ),
+        client,
+      );
+      later(s, 15 + Math.random() * 20, () =>
+        deviceOut(s, textBytes("ACK\r\n"), local),
+      );
     });
   }
 }
@@ -957,11 +1031,19 @@ function shareIn(s: MockSession, bytes: Uint8Array, target?: T.Target) {
     if (toLocal) shareDeviceReply(s, cfg.device.port, bytes);
     return;
   }
-  if (cfg.type === "virtualShare" && !toLocal && cfg.net.mode === "tcpClient" && isText(bytes)) {
+  if (
+    cfg.type === "virtualShare" &&
+    !toLocal &&
+    cfg.net.mode === "tcpClient" &&
+    isText(bytes)
+  ) {
     const remote = `${cfg.net.host}:${cfg.net.port}`;
     for (const l of new TextDecoder().decode(bytes).split(/\r\n|\r|\n/)) {
       const a = meterReply(l);
-      if (a) later(s, 20 + Math.random() * 30, () => deviceOut(s, textBytes(a), remote));
+      if (a)
+        later(s, 20 + Math.random() * 30, () =>
+          deviceOut(s, textBytes(a), remote),
+        );
     }
   }
 }
@@ -971,7 +1053,9 @@ function shareIn(s: MockSession, bytes: Uint8Array, target?: T.Target) {
 const STARTUP_KEY = "portlab.mock.startup";
 function loadStartupList(): T.StartupSession[] {
   try {
-    const v = JSON.parse(localStorage.getItem(STARTUP_KEY) ?? "[]") as T.StartupSession[];
+    const v = JSON.parse(
+      localStorage.getItem(STARTUP_KEY) ?? "[]",
+    ) as T.StartupSession[];
     return Array.isArray(v) ? v : [];
   } catch {
     return [];
@@ -1437,22 +1521,37 @@ export const mockApi: Api = {
         if (busyPorts().has(p)) throw fail("portBusy", `${p} is already open`);
       } else if (IS_WIN) {
         if (!t.virtualPort)
-          throw fail("invalidConfig", "on Windows, pick the com0com port PortLab should open (e.g. CNCB0)");
+          throw fail(
+            "invalidConfig",
+            "on Windows, pick the com0com port PortLab should open (e.g. CNCB0)",
+          );
         if (!ports.some((x) => x.name === t.virtualPort))
-          throw fail("notFound", `${t.virtualPort} not found — is com0com installed?`);
-        if (busyPorts().has(t.virtualPort)) throw fail("portBusy", `${t.virtualPort} is already open`);
+          throw fail(
+            "notFound",
+            `${t.virtualPort} not found — is com0com installed?`,
+          );
+        if (busyPorts().has(t.virtualPort))
+          throw fail("portBusy", `${t.virtualPort} is already open`);
       } else if (t.virtualPort && !t.virtualPort.startsWith("/")) {
-        throw fail("invalidConfig", `virtual port must be an absolute path: ${t.virtualPort}`);
+        throw fail(
+          "invalidConfig",
+          `virtual port must be an absolute path: ${t.virtualPort}`,
+        );
       }
       const n = t.net;
       if (n.mode === "tcpServer") {
-        if (n.port === 80 || n.port === 443) throw fail("addressInUse", `port ${n.port} in use`);
+        if (n.port === 80 || n.port === 443)
+          throw fail("addressInUse", `port ${n.port} in use`);
         for (const o of sessions.values()) {
           const ot = o.info.config.transport;
           if (
             o.info.state !== "closed" &&
-            (ot.type === "serialShare" || ot.type === "virtualShare" || ot.type === "tcpServer") &&
-            ("net" in ot ? ot.net.mode === "tcpServer" && ot.net.port === n.port : ot.port === n.port)
+            (ot.type === "serialShare" ||
+              ot.type === "virtualShare" ||
+              ot.type === "tcpServer") &&
+            ("net" in ot
+              ? ot.net.mode === "tcpServer" && ot.net.port === n.port
+              : ot.port === n.port)
           )
             throw fail("addressInUse", `port ${n.port} is already in use`);
         }
@@ -1461,7 +1560,8 @@ export const mockApi: Api = {
           await sleep(300);
           throw fail("connectionRefused", "connection refused");
         }
-        if (n.host.endsWith(".invalid")) throw fail("hostUnreachable", "no route to host");
+        if (n.host.endsWith(".invalid"))
+          throw fail("hostUnreachable", "no route to host");
       }
     } else if (t.type === "tcpClient") {
       if (t.port === 1) {
@@ -1505,7 +1605,9 @@ export const mockApi: Api = {
         rfc2217: !!t.rfc2217,
         localName: shareLocalName(t),
         line: t.line ?? { port: "", baud: 115200 },
-        virtualPort: IS_WIN ? t.virtualPort : t.virtualPort || defaultNetVirtualPath(t.net),
+        virtualPort: IS_WIN
+          ? t.virtualPort
+          : t.virtualPort || defaultNetVirtualPath(t.net),
       };
     }
     const monitorPeers =
@@ -1691,6 +1793,10 @@ export const mockApi: Api = {
   },
 
   async loadWorkspace(path) {
+    const saved = mockFiles()[path];
+    if (saved) return structuredClone(saved);
+    if (path.endsWith("/autosave.portlab.json"))
+      throw fail("notFound", `${path} not found`);
     const name =
       path
         .split(/[\\/]/)
@@ -1699,7 +1805,15 @@ export const mockApi: Api = {
     return ws(name, "", {});
   },
 
-  async saveWorkspace() {},
+  async saveWorkspace(path, workspace) {
+    const files = mockFiles();
+    files[path] = structuredClone(workspace);
+    try {
+      localStorage.setItem(MOCK_FILES_KEY, JSON.stringify(files));
+    } catch {
+      /* storage unavailable */
+    }
+  },
 
   workspacesDir: async () => "/mock/workspaces",
 
@@ -1820,7 +1934,8 @@ export const mockApi: Api = {
     list.push(structuredClone({ ...entry, enabled: entry.enabled !== false }));
     saveStartupList(list);
     if (link != null) {
-      for (const o of sessions.values()) if (o.info.startupId === entry.id) o.info.startupId = null;
+      for (const o of sessions.values())
+        if (o.info.startupId === entry.id) o.info.startupId = null;
       const s = sessions.get(link);
       if (s) s.info.startupId = entry.id;
     }
@@ -1828,7 +1943,8 @@ export const mockApi: Api = {
 
   async removeStartupSession(id) {
     saveStartupList(loadStartupList().filter((e) => e.id !== id));
-    for (const o of sessions.values()) if (o.info.startupId === id) o.info.startupId = null;
+    for (const o of sessions.values())
+      if (o.info.startupId === id) o.info.startupId = null;
   },
 
   async mcpStatus() {

@@ -11,6 +11,7 @@ import { Toaster } from "./components/common/Toaster";
 import { Spinner } from "./components/common/controls";
 import { StartTools } from "./screens/Start/StartTools";
 import { useMcpRoot } from "./components/mcp/useMcpRoot";
+import { startWorkspaceAutosave } from "./workspace/autosave";
 import "./App.css";
 
 export function App() {
@@ -28,6 +29,11 @@ export function App() {
   useEffect(() => registerCoreCommands(), [lang]);
   // AI control (MCP): status, activity stream, palette commands.
   useMcpRoot();
+
+  // Restore the last workspace (macros, rules, layout…) and keep saving it.
+  useEffect(() => {
+    if (ready) void startWorkspaceAutosave();
+  }, [ready]);
 
   useEffect(() => {
     window.addEventListener("keydown", onGlobalKeyDown);
