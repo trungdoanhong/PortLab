@@ -511,7 +511,10 @@ pub struct DeviceProfile {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum ViewMode {
+    /// Rendered like a terminal screen: line breaks, CR overwrite, ANSI colors.
     #[default]
+    Text,
+    /// One log row per frame with escaped control characters.
     Ascii,
     Hex,
     Both,

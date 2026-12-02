@@ -9,6 +9,17 @@ the GitHub release notes, so keep the heading format.
 
 ## [Unreleased]
 
+### Changed
+
+- **Text view is the new default**: the terminal area renders the stream like a real
+  terminal screen — real line breaks, carriage-return overwrite (progress bars), backspace,
+  tabs and ANSI colors kept across frames — without timestamps, direction arrows or `\r\n`
+  markers. The per-frame log is still one click away (ASCII / HEX / Both).
+
+### Fixed
+
+- CI: a Windows-only test expectation for refused localhost connections.
+
 ### Added
 
 - **AI control (MCP)**: a built-in [Model Context Protocol](https://modelcontextprotocol.io)

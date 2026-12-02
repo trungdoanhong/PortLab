@@ -54,7 +54,7 @@ function Header({ s }: { s: SessionUi }) {
   const state = s.info.state;
   const live = state === "connected" || state === "connecting" || state === "reconnecting";
   const tr = s.info.config.transport;
-  const mode: ViewMode = s.view.mode ?? "ascii";
+  const mode: ViewMode = s.view.mode ?? "text";
   const tsMode: TimestampMode = s.view.timestamps ?? "absolute";
   const st = s.info.stats;
 
@@ -102,21 +102,24 @@ function Header({ s }: { s: SessionUi }) {
           value={mode}
           onChange={(v) => setView(id, { mode: v })}
           options={[
-            { value: "ascii", label: "ASCII" },
+            { value: "text", label: t("header.text"), title: t("header.textTitle") },
+            { value: "ascii", label: "ASCII", title: t("header.logTitle") },
             { value: "hex", label: "HEX" },
             { value: "both", label: t("header.both") },
           ]}
         />
-        <IconButton
-          ref={tsRef}
-          size="sm"
-          label={t("header.timestamps")}
-          active={tsMode !== "off"}
-          onClick={() => setPop(pop === "ts" ? null : "ts")}
-          aria-haspopup="menu"
-        >
-          <IconClock size={15} />
-        </IconButton>
+        {mode !== "text" && (
+          <IconButton
+            ref={tsRef}
+            size="sm"
+            label={t("header.timestamps")}
+            active={tsMode !== "off"}
+            onClick={() => setPop(pop === "ts" ? null : "ts")}
+            aria-haspopup="menu"
+          >
+            <IconClock size={15} />
+          </IconButton>
+        )}
         <IconButton size="sm" label={`${t("header.find")} (${shortcut("F")})`} onClick={() => sendTerminalCommand(id, "find")}>
           <IconSearch size={15} />
         </IconButton>

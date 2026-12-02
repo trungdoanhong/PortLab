@@ -27,7 +27,7 @@ const DEFAULT_SETTINGS: T.AppSettings = {
   language: "en",
   maxLogFrames: 100_000,
   defaultFraming: { mode: "delimiter", delimiter: [0x0a], include: true, timeoutMs: 50 },
-  defaultView: { mode: "ascii", timestamps: "absolute", ansiColors: true, showTx: true },
+  defaultView: { mode: "text", timestamps: "absolute", ansiColors: true, showTx: true },
   checkUpdates: true,
   fontSize: 13,
   lastWorkspace: null,

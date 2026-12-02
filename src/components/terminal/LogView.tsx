@@ -102,7 +102,7 @@ export function LogView({ sessionId }: { sessionId: SessionId }) {
   const fontSize = useApp((s) => s.settings?.fontSize ?? 13);
   const rules = useMemo(() => compileRules(highlights), [highlights]);
 
-  const mode: ViewMode = view?.mode ?? "ascii";
+  const mode: ViewMode = view?.mode ?? "ascii"; // LogView only renders the log modes
   const tsMode: TimestampMode = view?.timestamps ?? "absolute";
   const ansi = view?.ansiColors !== false;
   const showTx = view?.showTx !== false;

@@ -131,7 +131,7 @@ export function registerCoreCommands(): () => void {
       when: hasActive,
       run: () => {
         const s = active();
-        if (s) useApp.getState().setView(s.info.id, { mode: s.view.mode === "hex" ? "ascii" : "hex" });
+        if (s) useApp.getState().setView(s.info.id, { mode: s.view.mode === "hex" ? "text" : "hex" });
       },
     },
     {

@@ -2,6 +2,7 @@
 // non-closable center panel.
 import { useApp } from "../../store/app";
 import { LogView } from "./LogView";
+import { TextView } from "./TextView";
 import { SendBar } from "../send/SendBar";
 import "./terminal.css";
 
@@ -11,10 +12,17 @@ export interface TerminalPanelProps {
 
 export function TerminalPanel({ sessionId }: TerminalPanelProps) {
   const exists = useApp((s) => !!s.sessions[sessionId]);
+  const textMode = useApp(
+    (s) => (s.sessions[sessionId]?.view.mode ?? "text") === "text",
+  );
   if (!exists) return null;
   return (
     <div className="term">
-      <LogView sessionId={sessionId} />
+      {textMode ? (
+        <TextView sessionId={sessionId} />
+      ) : (
+        <LogView sessionId={sessionId} />
+      )}
       <SendBar sessionId={sessionId} />
     </div>
   );

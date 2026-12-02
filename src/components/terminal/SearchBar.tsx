@@ -1,5 +1,10 @@
 import type { RefObject } from "react";
-import { IconChevronDown, IconChevronUp, IconSearch, IconX } from "@tabler/icons-react";
+import {
+  IconChevronDown,
+  IconChevronUp,
+  IconSearch,
+  IconX,
+} from "@tabler/icons-react";
 import type { MatchKind } from "../../api/types";
 import { useT } from "../../i18n";
 import { IconButton } from "../common/controls";
@@ -21,6 +26,7 @@ export function SearchBar({
   total,
   current,
   invalid,
+  showDir = true,
 }: {
   inputRef: RefObject<HTMLInputElement | null>;
   state: SearchState;
@@ -31,9 +37,12 @@ export function SearchBar({
   total: number;
   current: number;
   invalid: boolean;
+  /** Hide the TX/RX filter (Text view has no per-frame direction). */
+  showDir?: boolean;
 }) {
   const t = useT();
-  const toggleKind = (k: MatchKind) => onChange({ kind: state.kind === k ? "text" : k });
+  const toggleKind = (k: MatchKind) =>
+    onChange({ kind: state.kind === k ? "text" : k });
   const dirs: SearchState["dir"][] = ["all", "tx", "rx"];
   return (
     <div className="log-search" role="search">
@@ -42,7 +51,11 @@ export function SearchBar({
         ref={inputRef}
         className={`log-search-input${invalid ? " is-invalid" : ""}`}
         value={state.query}
-        placeholder={state.kind === "hex" ? t("search.placeholderHex") : t("search.placeholder")}
+        placeholder={
+          state.kind === "hex"
+            ? t("search.placeholderHex")
+            : t("search.placeholder")
+        }
         aria-label={t("search.label")}
         aria-invalid={invalid}
         spellCheck={false}
@@ -60,7 +73,13 @@ export function SearchBar({
         }}
       />
       <span className="log-search-count" aria-live="polite">
-        {invalid ? t("search.invalid") : state.query ? (total ? `${current + 1}/${total}` : t("search.none")) : ""}
+        {invalid
+          ? t("search.invalid")
+          : state.query
+            ? total
+              ? `${current + 1}/${total}`
+              : t("search.none")
+            : ""}
       </span>
       <IconButton
         label={t("search.regex")}
@@ -80,20 +99,34 @@ export function SearchBar({
       >
         <span className="pl-mono">0x</span>
       </IconButton>
-      <button
-        type="button"
-        className="log-search-dir"
-        title={t("search.dirTitle")}
-        aria-label={`${t("search.dirTitle")}: ${t(`search.dir.${state.dir}`)}`}
-        onClick={() => onChange({ dir: dirs[(dirs.indexOf(state.dir) + 1) % dirs.length] })}
-      >
-        {t(`search.dir.${state.dir}`)}
-      </button>
+      {showDir && (
+        <button
+          type="button"
+          className="log-search-dir"
+          title={t("search.dirTitle")}
+          aria-label={`${t("search.dirTitle")}: ${t(`search.dir.${state.dir}`)}`}
+          onClick={() =>
+            onChange({ dir: dirs[(dirs.indexOf(state.dir) + 1) % dirs.length] })
+          }
+        >
+          {t(`search.dir.${state.dir}`)}
+        </button>
+      )}
       <span className="log-search-sep" />
-      <IconButton label={t("search.prev")} size="sm" onClick={onPrev} disabled={!total}>
+      <IconButton
+        label={t("search.prev")}
+        size="sm"
+        onClick={onPrev}
+        disabled={!total}
+      >
         <IconChevronUp size={14} />
       </IconButton>
-      <IconButton label={t("search.next")} size="sm" onClick={onNext} disabled={!total}>
+      <IconButton
+        label={t("search.next")}
+        size="sm"
+        onClick={onNext}
+        disabled={!total}
+      >
         <IconChevronDown size={14} />
       </IconButton>
       <IconButton label={t("search.close")} size="sm" onClick={onClose}>

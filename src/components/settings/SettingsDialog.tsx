@@ -179,8 +179,9 @@ function LogSection() {
       </Row>
       <Row label={t("settings.viewMode")} hint={t("settings.viewMode.hint")}>
         <Segmented<ViewMode>
-          value={view.mode ?? "ascii"}
+          value={view.mode ?? "text"}
           options={[
+            { value: "text", label: t("settings.view.text") },
             { value: "ascii", label: t("settings.view.ascii") },
             { value: "hex", label: "Hex" },
             { value: "both", label: t("settings.view.both") },

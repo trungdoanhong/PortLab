@@ -194,3 +194,24 @@
 }
 .log-search-dir:hover { background: var(--bg-hover); color: var(--text); }
 .log-search-sep { width: 0.5px; height: 16px; margin: 0 3px; background: var(--border-strong); }
+
+/* ── Text view (terminal-style rendering) ── */
+.text-scroll { padding: 6px 0; }
+.text-line {
+  padding: 0 var(--gap-md);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border-left: 2px solid transparent;
+  min-height: calc(var(--font-size-log) * var(--line-log));
+}
+.text-line .is-tx { color: var(--tx); }
+.text-line.is-match { border-left-color: var(--warning); }
+.text-line.is-current { background: var(--warning-bg); border-left-color: var(--warning); }
+.text-line.hl { border-left-color: currentColor; }
+.text-line.hl-danger { background: var(--danger-bg); color: var(--danger); }
+.text-line.hl-warning { background: var(--warning-bg); color: var(--warning); }
+.text-line.hl-success { background: var(--success-bg); color: var(--success); }
+.text-line.hl-accent { background: var(--accent-bg); color: var(--accent); }
+.text-line.hl-purple { background: var(--purple-bg); color: var(--purple); }
+.text-line.hl-pink { background: var(--pink-bg); color: var(--pink); }
+.text-line.hl-teal { background: var(--teal-bg); color: var(--teal); }

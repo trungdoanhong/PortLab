@@ -184,7 +184,8 @@ export interface DeviceKey {
   port: string | null;
 }
 
-export type ViewMode = "ascii" | "hex" | "both";
+/** "text" = rendered like a terminal (default); the others are per-frame log rows. */
+export type ViewMode = "text" | "ascii" | "hex" | "both";
 export type TimestampMode = "absolute" | "delta" | "off";
 export interface ViewSettings {
   mode?: ViewMode;

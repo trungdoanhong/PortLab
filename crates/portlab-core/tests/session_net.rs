@@ -407,8 +407,10 @@ async fn tcp_client_without_reconnect_reports_error_state() {
         .port();
     let client = mgr.open(client_cfg(port, false)).await.unwrap();
     assert_eq!(mgr.info(client).unwrap().state, SessionState::Connecting);
+    // Windows retries SYNs to a closed localhost port for ~2 s before refusing,
+    // so the 2 s connect timeout can fire first there.
     wait_event(&mut rx, "refused", |e| {
-        matches!(e, Event::Error { session: Some(s), code: ErrorCode::ConnectionRefused, .. } if *s == client)
+        matches!(e, Event::Error { session: Some(s), code: ErrorCode::ConnectionRefused | ErrorCode::Timeout, .. } if *s == client)
     })
     .await;
     wait_state(&mut rx, client, SessionState::Error).await;

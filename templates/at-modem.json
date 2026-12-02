@@ -22,7 +22,7 @@
           "timeoutMs": 200
         }
       },
-      "view": { "mode": "ascii", "timestamps": "absolute", "ansiColors": true },
+      "view": { "mode": "text", "timestamps": "absolute", "ansiColors": true },
       "autoConnect": false
     }
   ],
