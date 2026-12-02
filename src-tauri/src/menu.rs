@@ -17,8 +17,8 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         name: Some("PortLab".into()),
         version: Some(pkg.version.to_string()),
         copyright: Some("© PortLab contributors · MIT License".into()),
-        website: Some("https://github.com/portlab/portlab".into()),
-        website_label: Some("github.com/portlab/portlab".into()),
+        website: Some("https://github.com/trungdoanhong/PortLab".into()),
+        website_label: Some("github.com/trungdoanhong/PortLab".into()),
         ..Default::default()
     };
 

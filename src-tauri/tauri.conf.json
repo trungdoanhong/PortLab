@@ -50,7 +50,7 @@
     "category": "DeveloperTool",
     "shortDescription": "Serial & TCP/UDP terminal",
     "longDescription": "PortLab is an open-source serial, TCP and UDP terminal for makers and embedded developers: auto baud detection, hex/ASCII views, macros, auto-responses, bridges, decoders, scripts and plugins.",
-    "homepage": "https://github.com/portlab/portlab",
+    "homepage": "https://github.com/trungdoanhong/PortLab",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -88,7 +88,7 @@
     "updater": {
       "pubkey": "REPLACE_WITH_TAURI_SIGNER_PUBLIC_KEY",
       "endpoints": [
-        "https://github.com/portlab/portlab/releases/latest/download/latest.json"
+        "https://github.com/trungdoanhong/PortLab/releases/latest/download/latest.json"
       ],
       "windows": {
         "installMode": "passive"

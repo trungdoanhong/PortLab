@@ -15,7 +15,7 @@ dựng. Mọi hình thức quấy rối đều không được chấp nhận.*
 
 If you experience or witness unacceptable behaviour, tell the maintainers
 privately. Until a dedicated address is published, use GitHub's private channel:
-[open a private report](https://github.com/portlab/portlab/security/advisories/new)
+[open a private report](https://github.com/trungdoanhong/PortLab/security/advisories/new)
 and start the title with "Code of conduct". Reports are reviewed promptly and
 kept confidential.
 

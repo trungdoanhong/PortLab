@@ -24,7 +24,7 @@ import { checkForUpdate, installUpdate, type CheckResult } from "./updater";
 import "../../panels/ui/ui.css";
 import "./settings.css";
 
-export const REPO_URL = "https://github.com/portlab/portlab";
+export const REPO_URL = "https://github.com/trungdoanhong/PortLab";
 
 type Section = "general" | "log" | "updates" | "plugins" | "about";
 

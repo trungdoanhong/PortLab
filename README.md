@@ -4,8 +4,8 @@
 
 **An open-source serial + TCP/UDP terminal — plug in, press Connect, and every power tool is there when you need it.**
 
-[![CI](https://github.com/portlab/portlab/actions/workflows/ci.yml/badge.svg)](https://github.com/portlab/portlab/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/portlab/portlab)](https://github.com/portlab/portlab/releases/latest)
+[![CI](https://github.com/trungdoanhong/PortLab/actions/workflows/ci.yml/badge.svg)](https://github.com/trungdoanhong/PortLab/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/trungdoanhong/PortLab)](https://github.com/trungdoanhong/PortLab/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 macOS · Windows · Linux &nbsp;|&nbsp; [Tiếng Việt](README.vi.md) · **English**
@@ -56,7 +56,7 @@ When you need more, every advanced tool is one **Ctrl/Cmd+K** away.
 
 ## Download and install
 
-Get the latest version from **[Releases](https://github.com/portlab/portlab/releases/latest)**.
+Get the latest version from **[Releases](https://github.com/trungdoanhong/PortLab/releases/latest)**.
 
 | OS | File | Notes |
 |---|---|---|
@@ -124,7 +124,7 @@ Full guide: **[docs/user-guide.en.md](docs/user-guide.en.md)**.
 You need **Node.js 22+**, **Rust stable** and Tauri's system libraries (see [docs/development.md](docs/development.md)).
 
 ```bash
-git clone https://github.com/portlab/portlab.git
+git clone https://github.com/trungdoanhong/PortLab.git
 cd portlab
 npm install
 npm run tauri dev      # run the development build

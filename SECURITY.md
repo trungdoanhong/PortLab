@@ -10,7 +10,7 @@ Security fixes are released for the latest minor version of PortLab
 **Please do not open a public issue for security problems.**
 
 Report privately through GitHub:
-**[Report a vulnerability](https://github.com/portlab/portlab/security/advisories/new)**
+**[Report a vulnerability](https://github.com/trungdoanhong/PortLab/security/advisories/new)**
 (repository → *Security* tab → *Report a vulnerability*).
 
 Include, if you can:

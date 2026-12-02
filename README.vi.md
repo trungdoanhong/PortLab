@@ -4,8 +4,8 @@
 
 **Terminal Serial + TCP/UDP mã nguồn mở — cắm thiết bị, bấm Kết nối là chạy; cần sâu hơn thì mọi công cụ đều có sẵn.**
 
-[![CI](https://github.com/portlab/portlab/actions/workflows/ci.yml/badge.svg)](https://github.com/portlab/portlab/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/portlab/portlab)](https://github.com/portlab/portlab/releases/latest)
+[![CI](https://github.com/trungdoanhong/PortLab/actions/workflows/ci.yml/badge.svg)](https://github.com/trungdoanhong/PortLab/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/trungdoanhong/PortLab)](https://github.com/trungdoanhong/PortLab/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 macOS · Windows · Linux &nbsp;|&nbsp; **Tiếng Việt** · [English](README.md)
@@ -56,7 +56,7 @@ mọi công cụ nâng cao chỉ cách một phím **Ctrl/Cmd+K**.
 
 ## Tải về và cài đặt
 
-Tải bản mới nhất ở trang **[Releases](https://github.com/portlab/portlab/releases/latest)**.
+Tải bản mới nhất ở trang **[Releases](https://github.com/trungdoanhong/PortLab/releases/latest)**.
 
 | Hệ điều hành | File | Ghi chú |
 |---|---|---|
@@ -124,7 +124,7 @@ Xem hướng dẫn đầy đủ: **[docs/user-guide.md](docs/user-guide.md)**.
 Cần **Node.js 22+**, **Rust stable** và các thư viện hệ thống của Tauri (xem [docs/development.md](docs/development.md)).
 
 ```bash
-git clone https://github.com/portlab/portlab.git
+git clone https://github.com/trungdoanhong/PortLab.git
 cd portlab
 npm install
 npm run tauri dev      # chạy bản phát triển

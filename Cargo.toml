@@ -6,7 +6,7 @@ members = ["crates/portlab-core", "src-tauri", "tools/virtual-device"]
 version = "1.0.0"
 edition = "2021"
 license = "MIT"
-repository = "https://github.com/portlab/portlab"
+repository = "https://github.com/trungdoanhong/PortLab"
 authors = ["PortLab contributors"]
 
 [workspace.dependencies]

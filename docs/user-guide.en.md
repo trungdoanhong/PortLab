@@ -345,7 +345,7 @@ parity/data bits (e.g. a device using 7E1).
 - RS-485: check A/B wiring, termination and the slave address.
 
 ### Still stuck?
-Open an [issue](https://github.com/portlab/portlab/issues/new/choose) with your
+Open an [issue](https://github.com/trungdoanhong/PortLab/issues/new/choose) with your
 PortLab version, OS, USB chip and the application log:
 
 | OS | Application log folder |

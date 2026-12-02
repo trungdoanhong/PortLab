@@ -8,7 +8,7 @@ By taking part you agree to follow our [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Ways to help
 
-- **Report bugs** with the [bug report form](https://github.com/portlab/portlab/issues/new/choose).
+- **Report bugs** with the [bug report form](https://github.com/trungdoanhong/PortLab/issues/new/choose).
   The USB-serial chip (CH340, CP210x, FTDI…) and OS version matter a lot for
   serial problems — PortLab shows the chip in the device list.
 - **Suggest features** — describe the problem first, then the idea.

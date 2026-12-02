@@ -53,7 +53,7 @@ the files disagree.
 
 ### 1. Replace the placeholders
 
-- The repository slug `portlab/portlab` appears in docs, `Cargo.toml`
+- The repository slug `trungdoanhong/PortLab` appears in docs, `Cargo.toml`
   (`repository`), `src-tauri/tauri.conf.json` (`homepage`, updater `endpoints`)
   and the issue template config. Replace it with the real `owner/repo`.
 - `plugins.updater.pubkey` in `src-tauri/tauri.conf.json` — see the next step.

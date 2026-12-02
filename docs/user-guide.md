@@ -343,7 +343,7 @@ parity/data bits (ví dụ thiết bị dùng 7E1).
 - RS-485: kiểm tra A/B, điện trở đầu cuối, và đúng địa chỉ slave.
 
 ### Vẫn chưa giải quyết được?
-Mở [issue](https://github.com/portlab/portlab/issues/new/choose) kèm phiên bản PortLab,
+Mở [issue](https://github.com/trungdoanhong/PortLab/issues/new/choose) kèm phiên bản PortLab,
 hệ điều hành, chip USB và file log ứng dụng:
 
 | Hệ điều hành | Thư mục log ứng dụng |

@@ -40,5 +40,5 @@ First public release.
 - `vdev` virtual device tool for testing without hardware (PTY serial, TCP, UDP;
   echo, AT modem, Modbus RTU/TCP slave, NMEA GPS, throughput stream).
 
-[Unreleased]: https://github.com/portlab/portlab/compare/v1.0.0...HEAD
-[1.0.0]: https://github.com/portlab/portlab/releases/tag/v1.0.0
+[Unreleased]: https://github.com/trungdoanhong/PortLab/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/trungdoanhong/PortLab/releases/tag/v1.0.0
